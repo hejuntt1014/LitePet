@@ -1,0 +1,14 @@
+[package]
+name = "litepet-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Desktop pet life, habits, sprite processing and physics without UI or network dependencies"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true

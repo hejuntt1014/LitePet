@@ -1,0 +1,116 @@
+html,
+body,
+#wallpaper {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+/* A photo or the painted sky already covers the entire viewport. Only
+   the translucent vector themes need the original gradient underlay. */
+html {
+  background: #374567;
+}
+html:is([data-theme='default'], [data-theme='pink'], [data-theme='paper']) {
+  background: linear-gradient(132deg, #374567, #819bc7 60%, #a99ac8);
+}
+#wallpaper .lp-train-scenery {
+  background: none;
+}
+#wallpaper,
+.lp-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  contain: strict;
+}
+.lp-wallpaper-layer {
+  --shade: #1e2d504a;
+  background: var(--bg, #566e9c);
+  overflow: hidden;
+}
+.lp-wallpaper-layer > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.lp-wallpaper-layer > [hidden] {
+  display: none;
+}
+.lp-wallpaper-layer[data-theme='default'] {
+  background:
+    radial-gradient(ellipse at 84% 13%, #fbfeff, transparent 60%),
+    linear-gradient(135deg, #9cb4dd, #c8e7ff 47%, #6c94df);
+}
+.lp-wallpaper-layer[data-theme='pink'] {
+  background:
+    radial-gradient(ellipse at 81% 29%, #fff5ef, transparent 59%),
+    linear-gradient(143deg, #e49cba, #f7dce5 52%, #da82a7);
+}
+.lp-wallpaper-layer[data-theme='paper'] {
+  background:
+    radial-gradient(ellipse at 73% 35%, #fff9e4, transparent 60%),
+    linear-gradient(145deg, #e4b37c, #ffecc5 56%, #f0c683);
+}
+.lp-scene-art {
+  object-fit: cover;
+  object-position: center center;
+}
+:is(
+    [data-theme='spring'],
+    [data-theme='summer'],
+    [data-theme='autumn'],
+    [data-theme='kawaii'],
+    [data-theme='abyss']
+  )
+  .lp-scene-art {
+  object-position: 15% 42%;
+}
+[data-theme='terminal'] .lp-scene-art {
+  object-position: 70% 35%;
+}
+[data-theme='terminal'] .lp-scene-veil {
+  background: linear-gradient(115deg, #1d335b80, #40579122 70%, #43488630);
+}
+[data-theme='winter'] .lp-scene-art {
+  object-position: 70% 50%;
+}
+[data-theme='cloud-post'] .lp-scene-art {
+  object-position: 90% 34%;
+}
+[data-theme='abyss'] .lp-scene-veil {
+  background: linear-gradient(
+    116deg,
+    transparent 18%,
+    #a0fff412 20%,
+    transparent 24%,
+    #d8fff91d 27%,
+    transparent 30%,
+    transparent 36%,
+    #cffdff12 38%,
+    transparent 43%
+  );
+  mask-image: linear-gradient(black, transparent 72%);
+}
+.lp-wallpaper-layer[data-dark='true'] {
+  --shade: #080f302b;
+}
+/* Leave the artwork clear beyond the desktop's icon column. */
+.lp-wallpaper-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, var(--shade), transparent min(36vw, 560px)),
+    linear-gradient(0deg, #12193426, transparent 17%);
+}
+@media (orientation: portrait) {
+  .lp-wallpaper-drawing {
+    left: auto;
+    width: 145%;
+  }
+}

@@ -1,0 +1,98 @@
+[workspace]
+members = ["crates/litepet-core", "crates/litepet-scenery"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+version = "0.4.5"
+rust-version = "1.100"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+
+[package]
+name = "litepet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A desktop companion with local habits and an optional AI brain"
+publish = false
+
+[features]
+qa-capture = ["gpui_platform/test-support"]
+
+[dependencies]
+litepet-core = { path = "crates/litepet-core" }
+anyhow.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+base64.workspace = true
+dirs = "6"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls", "system-proxy"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+zeroize = "1"
+quick-xml = "0.42"
+
+[target.'cfg(windows)'.dependencies]
+litepet-scenery = { path = "crates/litepet-scenery" }
+gpui = { package = "gpui-pre", version = "=0.3.12", features = ["windows-manifest"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12" }
+gpui-component = "=0.10.0"
+gpui-kit-assets = "=0.10.0"
+async-channel = "2"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"] }
+miniz_oxide = "0.8"
+sha2 = "0.11"
+windows = { version = "0.62.2", features = [
+  "Media_Control", "Data_Pdf", "Storage_Streams",
+  "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_Graphics_Gdi", "Win32_System_Com_StructuredStorage",
+  "Win32_Storage_FileSystem",
+  "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62.2"
+keyring = { version = "3.6", features = ["windows-native"] }
+raw-window-handle = "0.6"
+wry = { version = "0.58", default-features = false }
+webview2-com = "0.39.1"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell_Common",
+  "Win32_System_Memory", "Win32_System_DataExchange", "Win32_System_Ole",
+  "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Security",
+  "Win32_System_RemoteDesktop", "Win32_System_SystemServices",
+  "Win32_System_SystemInformation", "Win32_System_Power", "Win32_System_Com",
+  "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell", "Win32_UI_Controls_Dialogs", "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+resvg = { version = "0.46", default-features = false }
+anyhow.workspace = true
+image.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+sha2 = "0.11"
+embed-resource = "3"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 8

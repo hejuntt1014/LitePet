@@ -1,0 +1,26 @@
+* text=auto
+*.rs text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.toml text eol=lf
+*.lock text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.webp binary
+*.jpg binary
+*.onnx binary
+*.woff2 binary
+*.mp3 binary
+*.bin binary
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.svg text eol=lf
+assets/games/a3/web/src/art/fonts/LICENSE-* text eol=lf
+*.deflate binary
+*.litepet binary
+*.gif binary

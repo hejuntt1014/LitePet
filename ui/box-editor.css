@@ -1,0 +1,372 @@
+.wp-organizer {
+  --bx-fg: var(--ink);
+  --bx-muted: var(--muted);
+  --bx-action: var(--link);
+  --bx-rule: var(--rule);
+  --bx-field: color-mix(in srgb, var(--surface) 68%, transparent);
+  --bx-soft: var(--accent-soft);
+  --bx-pick: var(--selection);
+}
+#desk .bx-editor {
+  --bx-fg: var(--od-ink);
+  --bx-muted: var(--od-soft);
+  --bx-action: var(--od-accent);
+  --bx-rule: color-mix(in srgb, var(--od-ink) 16%, transparent);
+  --bx-field: rgb(255 255 255/0.46);
+  --bx-soft: rgb(255 255 255/0.38);
+  --bx-pick: rgb(255 255 255/0.8);
+  position: absolute;
+  z-index: 46;
+  width: min(320px, calc(100% - 12px));
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  color: var(--bx-fg);
+  padding: 13px 16px;
+}
+#desk[data-panel='dark'] .bx-editor,
+#desk:not([data-panel])[data-tone='night'] .bx-editor {
+  --bx-field: rgb(255 255 255/0.09);
+  --bx-soft: rgb(255 255 255/0.1);
+  --bx-pick: rgb(255 255 255/0.19);
+}
+#desk .bx-editor button {
+  cursor: pointer;
+}
+#desk .bx-editor .bx-heading {
+  cursor: move;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--bx-rule);
+}
+#desk .bx-heading strong {
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 650;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#desk .bx-editor .bx-heading .bx-done {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 11px;
+  padding: 5px 12px;
+  background: var(--bx-action);
+  color: rgb(var(--od-sheet));
+}
+#desk .bx-editor .bx-heading .bx-done:hover {
+  opacity: 0.84;
+}
+#desk .bx-editor .bx-heading .od-icon {
+  background: var(--bx-field);
+  flex: none;
+}
+#desk .bx-editor .bx-heading .od-icon:hover {
+  background: var(--bx-pick);
+}
+#desk .bx-editor .bx-heading .od-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.bx-fields {
+  font-size: 12px;
+  line-height: 1.4;
+  min-width: 0;
+  color: var(--bx-fg);
+}
+.bx-fields [hidden] {
+  display: none !important;
+}
+.bx-size-row,
+.bx-field-head,
+.bx-materials,
+.bx-swatches,
+.bx-range,
+.bx-flags,
+.bx-check {
+  display: flex;
+  align-items: center;
+}
+.bx-size-row,
+.bx-range {
+  gap: 10px;
+  min-height: 32px;
+}
+.bx-fields > .bx-range {
+  min-height: 0;
+  height: 32px;
+  overflow: clip;
+  transition:
+    height 180ms ease,
+    opacity 135ms ease,
+    visibility 180ms;
+}
+.bx-fields > .bx-range[inert] {
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+  :is(.bx-detail, .wp-org-hints)::details-content {
+    interpolate-size: allow-keywords;
+    height: 0;
+    overflow: clip;
+    transition:
+      height 180ms ease,
+      content-visibility 180ms allow-discrete;
+  }
+  :is(.bx-detail, .wp-org-hints)[open]::details-content {
+    height: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bx-fields > .bx-range {
+    transition: none;
+  }
+  :is(.bx-detail, .wp-org-hints)::details-content {
+    transition: none;
+  }
+}
+.bx-size-row + .bx-size-row {
+  margin-top: 3px;
+}
+.bx-size-row > span,
+.bx-range > span {
+  width: 52px;
+  flex: none;
+  white-space: nowrap;
+}
+.bx-size-row .bx-dim {
+  display: flex;
+  align-items: center;
+  background: var(--bx-field);
+  border: 1px solid var(--bx-rule);
+  border-radius: 8px;
+  padding: 0 5px 0 8px;
+  overflow: hidden;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  color: var(--bx-muted);
+  font-size: 12px;
+  line-height: 1;
+}
+.bx-size-row .bx-dim:has(input:disabled) {
+  opacity: 0.58;
+}
+.bx-size-row .bx-dim:focus-within {
+  border-color: var(--bx-action);
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-dim input {
+  width: 100%;
+  min-width: 0;
+  font:
+    500 13px/1.2 'Segoe UI',
+    sans-serif;
+  height: 27px;
+  padding: 0;
+  margin: 0;
+  text-align: center;
+  color: var(--bx-fg);
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  border-radius: 0;
+}
+.bx-fields .bx-size-row small {
+  font-size: 11px;
+  padding: 0;
+  color: var(--bx-muted);
+  min-width: 22px;
+  text-align: center;
+}
+.bx-field-head {
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 9px 0 8px;
+  border-top: 1px solid var(--bx-rule);
+  padding-top: 10px;
+}
+.bx-field-head b {
+  font-size: 13px;
+  font-weight: 600;
+}
+:is(#desk, .wp-organizer) .bx-fields :is([data-reset], [data-fit]) {
+  padding: 2px 0;
+  background: none;
+  box-shadow: none;
+  color: var(--bx-action);
+  border: none;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+:is(#desk, .wp-organizer) .bx-fields :is([data-reset], [data-fit]):hover {
+  text-decoration: underline;
+}
+.bx-materials {
+  gap: 3px;
+  border: 1px solid var(--bx-rule);
+  border-radius: 10px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--bx-muted) 9%, transparent);
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-materials button {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 3px;
+  min-width: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  line-height: 1.5;
+  color: var(--bx-muted);
+  text-align: center;
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-materials button:hover {
+  background: var(--bx-soft);
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-materials button[aria-pressed='true'] {
+  background: var(--bx-pick);
+  color: var(--bx-action);
+  box-shadow: 0 1px 4px #13295220;
+  font-weight: 650;
+}
+.bx-swatches {
+  justify-content: space-between;
+  margin: 12px 3px 8px;
+  gap: 5px;
+}
+:is(#desk, .wp-organizer) .bx-swatches [data-tint],
+.bx-fields .bx-custom {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 20px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  box-shadow:
+    inset 0 0 0 1px #17365722,
+    0 1px 3px #1724410f;
+  cursor: pointer;
+}
+:is(#desk, .wp-organizer) .bx-swatches [data-tint='auto'] {
+  background: linear-gradient(135deg, #9dd2ff 24%, #ffe0b6 54%, #44599b 76%);
+}
+:is(#desk, .wp-organizer) .bx-swatches :is([aria-pressed='true'], .bx-picked) {
+  outline: 2px solid var(--bx-action);
+  outline-offset: 2px;
+}
+:is(#desk, .wp-organizer) .bx-swatches :is(button, .bx-custom):hover {
+  transform: scale(1.12);
+}
+.bx-fields .bx-swatches .bx-custom {
+  background: var(--chosen, conic-gradient(#ffe45c, #64dd9c, #6db6fc, #ae96ff, #fa8198, #ffe45c));
+}
+.bx-custom:after {
+  position: absolute;
+  content: '+';
+  font:
+    600 14px/1 'Segoe UI',
+    sans-serif;
+  color: white;
+  text-shadow: 0 0 3px #1118;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+:is(#desk, .wp-organizer) .bx-fields input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.bx-custom:focus-within {
+  outline: 2px solid var(--bx-action);
+  outline-offset: 2px;
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-range input {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  height: 24px;
+  border-radius: 4px;
+  width: 100%;
+  padding: 0;
+  box-shadow: none;
+  appearance: none;
+  border: 0;
+  margin: 0;
+  background: linear-gradient(
+      to right,
+      var(--bx-action) 0 var(--pct),
+      color-mix(in srgb, var(--bx-muted) 24%, transparent) var(--pct) 100%
+    )
+    center / 100% 4px no-repeat;
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-range input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  appearance: none;
+  border: 1.5px solid #ffffffed;
+  border-radius: 50%;
+  background: var(--bx-action);
+  box-shadow: 0 1px 3px #0003;
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-range input:focus-visible {
+  outline: 1px solid var(--bx-action);
+  outline-offset: 2px;
+}
+.bx-range output {
+  width: 48px;
+  flex: none;
+  color: var(--bx-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.bx-detail {
+  padding-top: 6px;
+  margin-top: 5px;
+  border-top: 1px solid var(--bx-rule);
+}
+.bx-detail summary {
+  padding: 4px 0;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--bx-muted);
+}
+.bx-flags {
+  gap: 14px;
+  padding-block: 6px;
+}
+.bx-check {
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+:is(#desk, .wp-organizer) .bx-fields .bx-check input {
+  appearance: auto;
+  accent-color: var(--bx-action);
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  box-shadow: none;
+  cursor: pointer;
+}

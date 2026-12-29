@@ -1,0 +1,89 @@
+.lp-weather-badge {
+  position: absolute;
+  z-index: 1;
+  right: 22px;
+  top: 18px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 0;
+  width: max-content;
+  max-width: min(286px, 84vw);
+  box-sizing: border-box;
+  color: #fff;
+  font:
+    13px/1.44 'Segoe UI',
+    'Microsoft YaHei UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 3px rgb(7 23 53 / 0.74),
+    0 0 9px rgb(7 23 53 / 0.42);
+}
+.lp-weather-temp {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex: none;
+}
+.lp-weather-temp strong {
+  font:
+    550 48px/1 BoxNum,
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: -1px;
+}
+.lp-weather-temp i {
+  display: flex;
+  filter: drop-shadow(0 1px 3px #14234c88);
+}
+.lp-weather-temp svg {
+  width: 30px;
+  height: 30px;
+}
+.lp-weather-temp [data-kind='clear'] {
+  color: #ffdf87;
+}
+.lp-weather-temp [data-kind='storm'] {
+  color: #ffecaa;
+}
+.lp-weather-temp [data-kind='rain'],
+.lp-weather-temp [data-kind='snow'] {
+  color: #cff3ff;
+}
+.lp-weather-details {
+  min-width: 0;
+}
+.lp-weather-details b,
+.lp-weather-details span,
+.lp-weather-details small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-weather-details b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lp-weather-details span {
+  font-size: 13px;
+}
+.lp-weather-details small {
+  font-size: 10px;
+  opacity: 0.88;
+}
+@media (max-width: 680px) {
+  .lp-weather-badge {
+    top: 4%;
+    right: 3%;
+    transform: scale(0.5);
+    transform-origin: top right;
+  }
+}
+@media (max-width: 345px) {
+  .lp-weather-badge {
+    transform: scale(0.39);
+  }
+}

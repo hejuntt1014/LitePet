@@ -1,0 +1,737 @@
+/* Loaded only inside the interactive wallpaper document. */
+#desk.od-root {
+  --od-ink: #122d4a;
+  --od-soft: #395673;
+  --od-accent: #106b9c;
+  --od-sheet: 243 250 255;
+  --od-focus: #167fb5;
+  --od-hover: rgb(255 255 255 / 0.47);
+  --od-active: rgb(211 240 255 / 0.82);
+  --od-shadow: 0 13px 35px -12px rgb(12 38 82 / 0.34), 0 2px 8px rgb(6 32 69 / 0.11);
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
+  outline: 0;
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  cursor: default;
+  font:
+    13px/1.4 'Segoe UI Variable Text',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    sans-serif;
+  color: var(--od-ink);
+  text-align: left;
+  color-scheme: light;
+}
+#desk:not([data-panel])[data-tone='dusk'] {
+  --od-ink: #412336;
+  --od-sheet: 255 244 228;
+  --od-accent: #9c4513;
+}
+#desk:not([data-panel])[data-tone='night'] {
+  --od-ink: #f7fbff;
+  --od-accent: #9bdcff;
+  --od-sheet: 26 39 70;
+}
+#desk[data-panel='dark'],
+#desk:not([data-panel])[data-tone='night'] {
+  --od-shadow: 0 13px 37px -10px rgb(0 8 45 / 0.46), 0 2px 8px rgb(1 11 33 / 0.18);
+  color-scheme: dark;
+}
+#desk,
+#desk *,
+#desk *::before,
+#desk *::after {
+  box-sizing: border-box;
+}
+#desk [hidden] {
+  display: none !important;
+}
+#desk :is(button, input) {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  outline: none;
+}
+#desk button {
+  cursor: default;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#desk button:focus-visible {
+  outline: 2px solid var(--od-focus);
+  outline-offset: -2px;
+}
+#desk svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  flex: none;
+  pointer-events: none;
+}
+#desk .od-panel,
+#desk .od-ghost {
+  --od-focus: var(--od-accent);
+  --od-soft: color-mix(in srgb, var(--od-ink) 83%, rgb(var(--od-sheet)));
+  --od-hover: color-mix(in srgb, var(--od-accent) 14%, rgb(var(--od-sheet) / 0.4));
+  --od-active: color-mix(in srgb, var(--od-accent) 23%, rgb(var(--od-sheet) / 0.54));
+  --od-alpha: calc(1 - var(--od-clear) * 0.52);
+  position: absolute;
+  color: var(--od-ink);
+  border-radius: var(--od-radius);
+  overscroll-behavior: contain;
+  background:
+    linear-gradient(125deg, rgb(255 255 255 / 0.12), transparent 24%, transparent 78%, rgb(255 255 255 / 0.045)),
+    rgb(var(--od-sheet) / var(--od-alpha));
+  backdrop-filter: blur(10px) saturate(1.3);
+  box-shadow: inset 0 5px 10px -8px #ffffff96, inset 0 -7px 12px -10px #15244338, var(--od-shadow);
+}
+#desk[data-material='solid'] .od-panel {
+  background: rgb(var(--od-sheet));
+  box-shadow: var(--od-shadow);
+}
+#desk[data-material='liquid'] .od-panel {
+  background-image: linear-gradient(130deg, #ffffff1a, transparent 16%, transparent 84%, #ffffff0d);
+}
+#desk .od-box {
+  display: flex;
+  flex-direction: column;
+  --od-ink: var(--bx-ink);
+  --od-soft: var(--bx-soft);
+  --od-focus: var(--bx-grip);
+  --od-active: rgb(255 255 255/0.52);
+  --od-hover: rgb(255 255 255/0.32);
+  touch-action: none;
+}
+#desk[data-tone='night'] .od-box:not([data-contrast='dark']),
+#desk .od-box[data-contrast='light'] {
+  --od-hover: rgb(255 255 255/0.13);
+  --od-active: rgb(255 255 255/0.24);
+}
+#desk .od-head {
+  position: relative;
+  height: 46px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 0 12px;
+  text-shadow: var(--bx-ink-shadow);
+}
+#desk .od-box:not(.od-lock) :is(.od-head, .od-empty, .od-list) {
+  cursor: grab;
+}
+#desk .od-box.bx-dragging * {
+  cursor: inherit;
+}
+#desk .od-head .od-title {
+  font:
+    18px/1.12 'BoxTitle',
+    'Microsoft YaHei',
+    sans-serif;
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#desk .od-box[data-playful='false'] .od-title {
+  font:
+    600 15px/1.3 'Microsoft YaHei UI',
+    sans-serif;
+}
+#desk .od-head .od-count {
+  font:
+    12px/1 'BoxNum',
+    'Microsoft YaHei',
+    sans-serif;
+  margin-right: 1px;
+  padding: 0;
+  min-width: 0;
+  background: none;
+}
+#desk .od-box[data-count='false'] .od-count {
+  display: none;
+}
+#desk .od-count,
+#desk .od-source {
+  color: var(--od-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#desk .od-count {
+  min-width: 21px;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: rgb(var(--od-sheet) / 0.38);
+}
+#desk .od-icon {
+  border-radius: 50%;
+  width: 27px;
+  height: 27px;
+  flex: none;
+  color: var(--od-soft);
+}
+#desk .od-icon:hover,
+#desk .od-icon:focus-visible {
+  background: var(--od-hover);
+  color: var(--od-ink);
+}
+#desk .od-toggle {
+  width: 22px;
+}
+#desk .od-toggle svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+#desk .od-fold .od-toggle svg {
+  transform: rotate(-90deg);
+}
+#desk .od-fold .od-list {
+  display: none;
+}
+#desk :is(.od-list, .od-find-list, .od-menu, .od-tabs) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+#desk .od-list {
+  scrollbar-width: none;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 6px 12px;
+  padding: 2px 5px 0;
+  text-shadow: var(--bx-ink-shadow);
+}
+#desk .od-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--bx-tile)), var(--bx-tile)));
+  align-content: start;
+  gap: 2px;
+}
+#desk .od-box .od-tile {
+  width: min(var(--bx-tile), 100%);
+  min-height: 0;
+  height: calc(var(--bx-icon) + 16px + (var(--bx-label) + 4px) * 2);
+  padding: 6px 3px 0;
+}
+#desk .od-box .od-tile .od-image {
+  width: var(--bx-icon);
+  height: var(--bx-icon);
+}
+#desk .od-box .od-tile .od-name {
+  font-size: var(--bx-label);
+  line-height: calc(var(--bx-label) + 4px);
+  max-height: calc((var(--bx-label) + 4px) * 2);
+}
+#desk .od-box .od-row {
+  height: var(--bx-row);
+  font-size: calc(var(--bx-label) + 1px);
+  gap: 8px;
+  padding: 0 8px;
+}
+#desk .od-box .od-row .od-image {
+  width: var(--bx-small);
+  height: var(--bx-small);
+}
+#desk .od-box .od-item {
+  cursor: default;
+}
+#desk .od-box .od-icon {
+  cursor: pointer;
+}
+#desk .od-item {
+  position: relative;
+  min-width: 0;
+  border-radius: 10px;
+  color: inherit;
+}
+#desk .od-item:hover {
+  background: var(--od-hover);
+}
+#desk .od-item.od-selected {
+  background: var(--od-active);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--od-focus) 43%, transparent);
+}
+#desk .od-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  unicode-bidi: plaintext;
+}
+#desk .od-image {
+  display: grid;
+  position: relative;
+  place-items: center;
+  flex: none;
+  pointer-events: none;
+  font-style: normal;
+}
+#desk .od-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px #0b224129);
+}
+#desk .od-image[data-family] {
+  color: #2e639e;
+  background: linear-gradient(160deg, #fff, #dbeafe);
+  box-shadow:
+    inset 0 0 0 1px #fff9,
+    0 1px 3px #10234126;
+  border-radius: 24%;
+}
+#desk .od-image[data-family='bin'] {
+  color: #306a76;
+  background: linear-gradient(160deg, #f4feff, #b4dbe5);
+}
+#desk .od-image[data-family='folders'] {
+  color: #904b0b;
+  background: linear-gradient(150deg, #ffe9a3, #ffb441);
+}
+#desk .od-image[data-family='media'] {
+  color: #7551ac;
+  background: linear-gradient(145deg, #fcf8ff, #d9c2ff);
+}
+#desk .od-image[data-family='apps'] {
+  color: #246eb3;
+  background: linear-gradient(140deg, #e5fcff, #95d4ff);
+}
+#desk .od-image[data-family] svg {
+  width: 67%;
+  height: 67%;
+  stroke-width: 1.7;
+}
+#desk .od-image small {
+  position: absolute;
+  bottom: 2px;
+  right: 1px;
+  background: #356dad;
+  max-width: 100%;
+  color: #fff;
+  letter-spacing: 0.2px;
+  border-radius: 3px;
+  font:
+    600 9px/13px 'Segoe UI',
+    sans-serif;
+  padding-inline: 3px;
+  text-shadow: none;
+}
+#desk .od-image[data-extension='xlsx'] small {
+  background: #187b51;
+}
+#desk .od-image[data-extension='pdf'] small {
+  background: #bf404e;
+}
+#desk .od-image[data-extension='pptx'] small {
+  background: #c25924;
+}
+#desk .od-tile {
+  width: min(82px, 100%);
+  min-height: 92px;
+  height: 92px;
+  text-align: center;
+  padding: 5px 3px;
+}
+#desk .od-tile .od-image {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 4px;
+}
+#desk .od-tile .od-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-height: 32px;
+}
+#desk .od-row {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px;
+}
+#desk .od-row .od-image,
+#desk .od-ghost .od-image {
+  width: 21px;
+  height: 21px;
+}
+#desk .od-row .od-image small,
+#desk .od-ghost .od-image small {
+  display: none;
+}
+#desk .od-row .od-name {
+  white-space: nowrap;
+  flex: 1;
+}
+#desk .od-cut .od-image {
+  opacity: 0.43;
+}
+#desk .od-public {
+  color: #fff;
+  background: #475f86;
+  font:
+    500 10px/15px 'Microsoft YaHei UI',
+    sans-serif;
+  border-radius: 5px;
+  padding-inline: 4px;
+  white-space: nowrap;
+  text-shadow: none;
+}
+#desk .od-tile .od-public {
+  position: absolute;
+  right: 5px;
+  top: 2px;
+}
+#desk .od-empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--od-soft);
+  padding: 10px;
+  min-height: 40px;
+  grid-column: 1/-1;
+}
+#desk .od-loose .od-item {
+  position: absolute;
+  color: #fff;
+  text-shadow:
+    0 1px 2px #001633ed,
+    0 0 4px #071c3dcc,
+    0 0 9px #041534b5;
+}
+#desk .od-loose .od-item:hover {
+  background: rgb(235 249 255 / 0.19);
+}
+#desk .od-loose .od-item.od-selected {
+  background: rgb(177 222 255 / 0.34);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.8);
+}
+#desk .od-item:has(.od-edit) {
+  z-index: 4;
+}
+#desk .od-edit {
+  background: #fff;
+  color: #183354;
+  margin: 0;
+  box-shadow: 0 0 0 1px var(--od-focus);
+  border-radius: 5px;
+  padding: 3px 5px;
+  width: 100%;
+  text-shadow: none;
+  user-select: text;
+}
+#desk .od-head .od-edit,
+#desk .od-row .od-edit {
+  flex: 1;
+  min-width: 0;
+}
+#desk .od-tile .od-edit {
+  font-size: 12px;
+  text-align: center;
+}
+#desk .od-launcher {
+  --od-alpha: calc(1 - var(--od-clear) * 0.68);
+  z-index: 7;
+  padding: 0 11px 0 14px;
+  gap: 8px;
+  justify-content: flex-start;
+}
+#desk .od-launcher > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: left;
+}
+#desk .od-launcher .od-counter {
+  font:
+    550 11px/1.3 'Segoe UI',
+    sans-serif;
+  padding: 3px 7px;
+  border-radius: 7px;
+  color: var(--od-soft);
+  background: rgb(var(--od-sheet) / 0.54);
+  white-space: nowrap;
+}
+#desk .od-launcher .od-overflow {
+  background: var(--od-accent);
+  color: rgb(var(--od-sheet));
+}
+#desk .od-launcher:hover {
+  --od-alpha: calc(1 - var(--od-clear) * 0.46);
+}
+#desk .od-menu {
+  z-index: 40;
+  width: min(246px, calc(100% - 10px));
+  max-height: calc(100% - 10px);
+  padding: 7px;
+}
+#desk .od-command {
+  display: flex;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 8px 10px;
+  min-height: 34px;
+  border-radius: 10px;
+  width: 100%;
+}
+#desk .od-command[aria-expanded='true'] {
+  background: var(--od-active);
+}
+#desk .od-command[aria-expanded='true'] > svg:last-child {
+  color: var(--od-accent);
+}
+#desk .od-command span {
+  flex: 1;
+  text-align: left;
+}
+#desk .od-command small {
+  font-size: 11px;
+  color: var(--od-soft);
+}
+#desk .od-command svg:last-child {
+  width: 14px;
+  height: 14px;
+}
+#desk .od-menu hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--od-ink) 15%, transparent);
+  margin: 6px 9px;
+}
+#desk .od-weather {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 5px 6px;
+}
+#desk .od-weather small {
+  width: 100%;
+  font-size: 11px;
+  color: var(--od-soft);
+  padding: 0 5px 2px;
+}
+#desk .od-btn,
+#desk .od-choice,
+#desk .od-filter {
+  background: rgb(var(--od-sheet) / 0.42);
+  padding: 6px 10px;
+  border-radius: 9px;
+  color: var(--od-ink);
+}
+#desk .od-choice {
+  font-size: 12px;
+  min-width: 30px;
+  flex: 1 0 auto;
+}
+#desk .od-btn:hover,
+#desk .od-command:hover,
+#desk .od-filter:hover,
+#desk .od-choice:hover {
+  background: var(--od-hover);
+}
+#desk .od-btn[aria-pressed='true'] {
+  background: var(--od-accent);
+  color: rgb(var(--od-sheet));
+}
+#desk .od-find {
+  z-index: 24;
+  left: 12px;
+  bottom: 60px;
+  width: min(468px, calc(100% - 24px));
+  height: min(520px, calc(100% - 72px));
+  display: flex;
+  flex-direction: column;
+  padding: 12px 8px;
+  gap: 7px;
+}
+#desk .od-find-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 5px 5px 10px;
+}
+#desk .od-query {
+  flex: 1;
+  user-select: text;
+  cursor: text;
+  padding: 6px;
+  font-size: 14px;
+}
+#desk .od-query::placeholder {
+  color: var(--od-soft);
+}
+#desk :is(.od-find-head, .od-launcher) > svg,
+#desk .od-command > svg:first-child {
+  color: color-mix(in srgb, var(--od-accent) 68%, var(--od-ink));
+}
+#desk .od-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 8px;
+  max-height: 30%;
+  flex: none;
+}
+#desk .od-filter {
+  text-overflow: ellipsis;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 12px;
+  padding: 5px 9px;
+}
+#desk :is(.od-filter, .od-choice)[aria-pressed='true'] {
+  color: color-mix(in srgb, var(--od-accent) 65%, var(--od-ink));
+  background: linear-gradient(145deg, rgb(var(--od-sheet) / 0.95), var(--od-active));
+  box-shadow: inset 0 2px 4px -3px #fff, inset 0 0 0 1px color-mix(in srgb, var(--od-accent) 28%, transparent),
+    0 2px 5px -2px #11254147;
+  font-weight: 600;
+}
+#desk .od-filter span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#desk .od-find-list {
+  flex: 1;
+  padding: 0 4px;
+  min-height: 0;
+}
+#desk .od-find .od-row {
+  height: 37px;
+}
+#desk .od-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 31%;
+}
+#desk .od-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: #0c192d2b;
+  display: grid;
+  place-items: center;
+}
+#desk .od-prompt {
+  width: min(350px, calc(100% - 24px));
+  position: relative;
+  padding: 20px;
+}
+#desk .od-prompt b {
+  font-size: 14px;
+  line-height: 1.65;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#desk .od-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+#desk .od-danger {
+  background: #ae3c46;
+  color: white;
+}
+#desk .od-danger:hover {
+  background: #972f3b;
+}
+#desk .od-toast {
+  z-index: 60;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(480px, 90%);
+  padding: 11px 18px;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+#desk .od-ghost,
+#desk .od-slot,
+#desk .od-band,
+#desk .od-insert {
+  pointer-events: none;
+  z-index: 30;
+  position: absolute;
+  border-radius: 12px;
+}
+#desk .od-ghost {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 7px 10px;
+  opacity: 0.9;
+  max-width: 255px;
+}
+#desk .od-ghost span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#desk .od-ghost:not([data-hint=''])::after {
+  content: attr(data-hint);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  color: white;
+  background: #173252df;
+  border-radius: 9px;
+  max-width: 240px;
+  padding: 5px 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#desk .od-slot {
+  border: 2px dashed #fff;
+  background: #cae5ff4d;
+  box-shadow: 0 0 0 1px #35679855;
+}
+#desk .od-band {
+  border: 1px solid #e0f6ff;
+  background: #48b7ff4a;
+  box-shadow: 0 0 0 1px #2671b977;
+  border-radius: 4px;
+}
+#desk .od-insert {
+  background: var(--od-accent);
+}
+#desk .od-box.od-target {
+  box-shadow:
+    0 0 0 2px var(--od-accent),
+    var(--od-shadow);
+}
+#desk .od-item.od-target {
+  background: var(--od-active);
+  box-shadow: inset 0 0 0 2px var(--od-focus);
+}
+#desk .od-loose .od-item.od-target {
+  background: #b9dff95c;
+  box-shadow: inset 0 0 0 2px white;
+}

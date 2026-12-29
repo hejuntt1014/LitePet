@@ -1,0 +1,254 @@
+{
+  "shoulder_visit": {
+    "label": "爬上肩膀",
+    "needs_companion": true,
+    "steps": [
+      {
+        "physics": {
+          "beats": [
+            {
+              "actor": "companion",
+              "ms": 480,
+              "motion": {
+                "op": "touch",
+                "at": "hand",
+                "contact": [
+                  0.25,
+                  0.04
+                ]
+              },
+              "arc": 0.4,
+              "owner_pose": "offer_paw",
+              "owner_frame": 2,
+              "companion_pose": "move"
+            },
+            {
+              "actor": "companion",
+              "ms": 480,
+              "motion": {
+                "op": "touch",
+                "at": "elbow",
+                "contact": [
+                  0.4,
+                  0.04
+                ]
+              }
+            },
+            {
+              "actor": "companion",
+              "ms": 540,
+              "motion": {
+                "op": "attach",
+                "at": "shoulder",
+                "contact": [
+                  0.34,
+                  0
+                ]
+              }
+            },
+            {
+              "actor": "owner",
+              "ms": 650,
+              "motion": {
+                "op": "hold"
+              },
+              "companion_pose": "idle"
+            },
+            {
+              "actor": "owner",
+              "ms": 1150,
+              "motion": {
+                "op": "place",
+                "offset": [
+                  0.36,
+                  0
+                ]
+              },
+              "owner_pose": "run"
+            },
+            {
+              "actor": "owner",
+              "ms": 1250,
+              "motion": {
+                "op": "hold"
+              },
+              "owner_pose": "idle"
+            },
+            {
+              "actor": "owner",
+              "ms": 1000,
+              "motion": {
+                "op": "release"
+              },
+              "owner_pose": "run"
+            },
+            {
+              "actor": "companion",
+              "ms": 650,
+              "motion": {
+                "op": "release"
+              },
+              "arc": 0.36,
+              "owner_pose": "offer_paw",
+              "owner_frame": 2,
+              "companion_pose": "move"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "companion_greeting": {
+    "label": "跟小伙伴碰爪",
+    "needs_companion": true,
+    "steps": [
+      {
+        "trick": "paw",
+        "drawing": "面向右，抬起一只前爪碰到对方放低的手，停一下再收回。",
+        "frames": 4
+      }
+    ]
+  },
+  "cursor_visit": {
+    "label": "找鼠标打招呼",
+    "steps": [
+      {
+        "move": "run",
+        "to": "cursor",
+        "stride": 1
+      },
+      {
+        "wait_ms": 350
+      },
+      {
+        "pose": "wave",
+        "ms": 1200
+      }
+    ]
+  },
+  "window_patrol": {
+    "label": "巡视窗沿",
+    "steps": [
+      {
+        "desktop": "windows"
+      },
+      {
+        "move": "run",
+        "to": "right_edge",
+        "stride": 0.85
+      },
+      {
+        "move": "run",
+        "to": "left_edge",
+        "stride": 0.85
+      },
+      {
+        "pose": "sit",
+        "ms": 1800
+      }
+    ]
+  },
+  "crawl": {
+    "label": "悄悄靠近",
+    "steps": [
+      {
+        "move": "crawl",
+        "to": "cursor",
+        "stride": 0.45
+      },
+      {
+        "pose": "think",
+        "ms": 900
+      }
+    ]
+  },
+  "family.call": {
+    "label": "叫小伙伴过来",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "call"
+      }
+    ]
+  },
+  "family.welcome": {
+    "label": "欢迎小伙伴",
+    "needs_companion": true,
+    "steps": [
+      {
+        "pose": "wave",
+        "ms": 850
+      },
+      {
+        "together": "nuzzle"
+      },
+      {
+        "pose": "wave",
+        "ms": 900
+      }
+    ]
+  },
+  "family.feed": {
+    "label": "喂小伙伴",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "feed"
+      }
+    ]
+  },
+  "family.play": {
+    "label": "陪小伙伴玩球",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "play"
+      }
+    ]
+  },
+  "family.play_all": {
+    "label": "一起玩球",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "play_all"
+      }
+    ]
+  },
+  "family.share": {
+    "label": "分享零食",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "share"
+      }
+    ]
+  },
+  "family.nuzzle": {
+    "label": "蹭一蹭",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "nuzzle"
+      }
+    ]
+  },
+  "family.hug": {
+    "label": "抱抱小伙伴",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "hug"
+      }
+    ]
+  },
+  "family.rest": {
+    "label": "一起休息",
+    "needs_companion": true,
+    "steps": [
+      {
+        "together": "rest"
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+.lp-train-scenery {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  user-select: none;
+  background: linear-gradient(#1b63c4, #86c8f3 39%, #eafaf6 68%, #65bfd7);
+}
+.lp-train-scenery[data-line='sea-train-night'] {
+  background: linear-gradient(#060b2a, #203c7c 43%, #5a8bb8 68%, #1f4a80);
+}
+.lp-train-scenery[data-line='star-train'] {
+  background: linear-gradient(#0a1243, #343f9e 42%, #b499df 64%, #0c1a66);
+}
