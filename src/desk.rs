@@ -5,6 +5,7 @@ mod create;
 mod files;
 mod layout;
 mod locations;
+mod portable;
 mod shell;
 pub(crate) mod style;
 #[cfg(test)]
@@ -36,6 +37,7 @@ enum Event {
     Scan(Result<Option<Snapshot>>),
     Icon(String, Icon),
     Notice(String),
+    Adopt(portable::Portable),
 }
 
 pub struct Desk {
@@ -240,6 +242,10 @@ impl Desk {
             match event {
                 Event::Scan(result) => self.scanned(result, &mut messages, now),
                 Event::Notice(text) => messages.push(json!({"toast":text})),
+                Event::Adopt(file) => match self.adopt(&file) {
+                    Ok(message) => messages.push(message),
+                    Err(e) => messages.push(json!({"toast":e.to_string()})),
+                },
                 Event::Icon(id, icon) => {
                     if self.indexed(&id).is_none_or(|e| e.revision() != icon.stamp) {
                         continue;

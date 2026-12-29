@@ -24,36 +24,36 @@ fn valid(id: &str) -> bool {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Group {
-    id: u64,
-    name: String,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+pub(super) struct Group {
+    pub id: u64,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
     #[serde(default)]
-    big: bool,
+    pub big: bool,
     #[serde(default)]
-    fold: bool,
+    pub fold: bool,
     #[serde(default)]
-    lock: bool,
+    pub lock: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    style: Option<super::style::Style>,
-    items: Vec<String>,
+    pub style: Option<super::style::Style>,
+    pub items: Vec<String>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Layout {
-    boxes: Vec<Group>,
-    loose: BTreeMap<String, [u32; 2]>,
+pub(super) struct Layout {
+    pub boxes: Vec<Group>,
+    pub loose: BTreeMap<String, [u32; 2]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    free: BTreeMap<String, [f64; 2]>,
-    gone: BTreeMap<String, u32>,
+    pub free: BTreeMap<String, [f64; 2]>,
+    pub gone: BTreeMap<String, u32>,
 }
 
 impl Layout {
-    fn check(&self) -> Result<()> {
+    pub fn check(&self) -> Result<()> {
         ensure!(
             self.boxes.len() <= 256 && self.gone.len() <= 32768,
             "分组或图标过多"
@@ -143,7 +143,7 @@ fn read(path: &Path) -> Option<(Saved, Vec<u8>)> {
     Some((saved, bytes))
 }
 
-fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let temp = path.with_extension(format!("{}.tmp", Uuid::new_v4().simple()));
     let mut output = File::create_new(&temp)?;
     let result = output.write_all(bytes).and_then(|_| output.sync_all());
@@ -179,6 +179,9 @@ impl Store {
             .collect()
     }
 
+    pub fn current(&self) -> Option<&Layout> {
+        self.layout.as_ref()
+    }
     pub fn message(&self) -> Value {
         json!({"layout":self.layout})
     }

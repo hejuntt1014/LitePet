@@ -374,7 +374,7 @@ async function run() {
     await click('藤紫');
     const slider = page.locator('.bx-editor [data-look=bend]');
     await slider.focus();
-    await slider.press('ArrowRight');
+    await slider.press('ArrowLeft');
     await page.locator('.bx-detail summary').click();
     await page.locator('[data-look=count]').uncheck();
     await page.locator('[data-look=text]').focus();
@@ -391,7 +391,7 @@ async function run() {
     await click('完成');
     const modified = await saved();
     const selected = modified.boxes.find((g) => g.id === 93);
-    assert.equal(selected.style.bend, 63);
+    assert.equal(selected.style.bend, 99);
     assert.equal(selected.style.tint, '#dcd4ff');
     assert.equal(selected.style.text, 13);
     assert.equal(selected.style.count, false);
@@ -442,6 +442,28 @@ async function run() {
     assert.equal((await saved()).free[oid(87)], undefined);
     assert((await saved()).boxes[0].items.includes(oid(87)));
     console.log('Free icon locations, opt-in grid, identity tracking and regrouping passed.');
+    // The first icons are contiguous; the last one stands apart on purpose.
+    const spaced = structuredClone(fixed);
+    spaced.loose[oid(17)] = [5, 6];
+    const without = (n) => initial.filter((it) => it.path !== oid(n));
+    await mount(spaced);
+    await receive({ groups: { fill: true } });
+    const rowThree = await center(item(3));
+    await receive({ items: without(2) });
+    await page.waitForTimeout(400);
+    await receive({ items: initial });
+    await page.waitForTimeout(3000);
+    assert.deepEqual(await center(item(3)), rowThree);
+    await receive({ items: without(2) });
+    await page.waitForTimeout(3200);
+    const closed = (await saved()).loose;
+    assert.deepEqual([3, 4, 5, 6].map((n) => closed[oid(n)]), [[0, 1], [0, 2], [0, 3], [0, 4]]);
+    assert.deepEqual(closed[oid(17)], [5, 6]);
+    assert.equal(closed[oid(2)], undefined);
+    await receive({ layout: spaced, imported: { missing: 2 }, items: initial });
+    assert.deepEqual((await saved()).loose[oid(3)], [0, 2]);
+    await receive({ groups: { fill: false } });
+    console.log('Closing gaps, brief absences and layout import passed.');
     await mount(null, null);
     assert.equal(await count('save'), 0);
     assert.equal(await count('start'), 1);

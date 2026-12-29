@@ -1,6 +1,8 @@
 use super::{
     Desk, Event, create,
     files::{self, Entry, Root},
+    layout,
+    portable::Portable,
     shell::{self, Clipboard, MenuAction},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -310,6 +312,44 @@ impl Desk {
         let marked = if cut { ids } else { &[] };
         Ok(vec![json!({"cut":marked})])
     }
+    /// The view keeps the authoritative layout, so it replaces its own copy and
+    /// saves it. Icons the file does not mention find a free place there.
+    pub(super) fn adopt(&self, file: &Portable) -> Result<Value> {
+        self.mine()?;
+        let (layout, missing) = file.resolve(&self.current.entries)?;
+        Ok(json!({"layout":layout,"imported":{"missing":missing}}))
+    }
+    pub(super) fn portable(&self) -> Result<Vec<u8>> {
+        let layout = self.layout.current().context("还没有保存过桌面布局")?;
+        Ok(serde_json::to_vec_pretty(&Portable::capture(
+            layout,
+            &self.current.entries,
+        ))?)
+    }
+    // The file picker has its own message loop, so it runs beside the desktop.
+    fn layout_file(&self, save: bool) -> Result<()> {
+        let data = if save { Some(self.portable()?) } else { None };
+        let send = self.send.clone();
+        thread::Builder::new().name("desk-layout".into()).spawn(move || {
+            let result = (|| {
+                let Some(path) = shell::layout_path(save)? else {
+                    return Ok(None);
+                };
+                Ok(Some(match data {
+                    Some(data) => {
+                        layout::atomic(&path, &data)?;
+                        Event::Notice("桌面布局已导出".into())
+                    }
+                    None => Event::Adopt(Portable::read(&path)?),
+                }))
+            })();
+            let event = result.unwrap_or_else(|e: anyhow::Error| Some(Event::Notice(e.to_string())));
+            if let Some(event) = event {
+                let _ = send.send(event);
+            }
+        })?;
+        Ok(())
+    }
     fn native(&mut self, owner: HWND, c: &Command) -> Result<Vec<Value>> {
         ensure!(!self.isolated, "预览目录不执行系统操作");
         match c.op.as_str() {
@@ -319,6 +359,10 @@ impl Desk {
                     "系统设置页面无效"
                 );
                 shell::settings(owner, &c.page)?;
+                return Ok(Vec::new());
+            }
+            "importLayout" | "exportLayout" => {
+                self.layout_file(c.op == "exportLayout")?;
                 return Ok(Vec::new());
             }
             "open" | "copy" | "cut" | "properties" => return self.verb(owner, &c.op, &c.paths),

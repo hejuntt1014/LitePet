@@ -70,6 +70,7 @@ pub(super) struct Board {
     pub nonce: String,
     pub visible: bool,
     pub actions: Vec<Request>,
+    pub opened: bool,
     started: bool,
     tracking: bool,
     pending: Option<Pending>,
@@ -92,6 +93,7 @@ impl Board {
             pending: None,
             visible: false,
             actions: vec![],
+            opened: false,
             retry_layout: None,
         })
     }
@@ -171,7 +173,10 @@ impl Board {
                     }
                 };
             }
-            _ if self.visible => return self.desk.command(window.hwnd, msg),
+            _ if self.visible => {
+                self.opened |= msg["do"] == "open";
+                return self.desk.command(window.hwnd, msg);
+            }
             _ => {}
         }
         Ok(vec![])

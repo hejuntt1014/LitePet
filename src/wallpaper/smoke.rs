@@ -53,6 +53,7 @@ pub fn run() -> Result<()> {
         enabled: true,
         pause_covered: false,
         pause_battery: false,
+        pause_busy: false,
         ..Default::default()
     };
     let mut runner = Wallpaper::default();

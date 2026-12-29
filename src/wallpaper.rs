@@ -1,6 +1,7 @@
 //! A passive wallpaper receives only artwork, light and weather. An optional
 //! organizer on the primary screen adds a separate, local desktop channel.
 mod board;
+mod load;
 pub(crate) use board::Request;
 use serde_json::{Value, json};
 mod desktop;
@@ -55,6 +56,7 @@ pub struct Options {
     pub interactive: bool,
     pub pause_covered: bool,
     pub pause_battery: bool,
+    pub pause_busy: bool,
     pub organizer: bool,
     pub groups: crate::desk::style::Settings,
     pub sync_weather: bool,
@@ -71,6 +73,7 @@ impl Default for Options {
             interactive: false,
             pause_covered: true,
             pause_battery: true,
+            pause_busy: true,
             organizer: false,
             groups: Default::default(),
             sync_weather: true,
@@ -106,15 +109,18 @@ enum Pause {
     User,
     Covered,
     Battery,
+    Busy,
     Inactive,
 }
-fn pause_reason(options: &Options, manual: bool, battery: bool, covered: bool) -> Pause {
+fn pause_reason(options: &Options, manual: bool, battery: bool, covered: bool, busy: bool) -> Pause {
     if manual {
         Pause::User
     } else if battery && options.pause_battery {
         Pause::Battery
     } else if covered && options.pause_covered {
         Pause::Covered
+    } else if busy && options.pause_busy {
+        Pause::Busy
     } else {
         Pause::No
     }
@@ -166,10 +172,10 @@ impl DesktopScenes {
         }
         Ok(true)
     }
-    fn change(&mut self, opts: &Options, id: &str, climate: &Value, version: u64) {
+    fn change(&mut self, opts: &Options, id: &str, climate: &Value, version: u64) -> bool {
         let changed = self.climate_version != Some(version);
         if !changed && self.theme == id && self.quality == opts.quality {
-            return;
+            return false;
         }
         let season = climate["atmosphere"]["season"].as_str().unwrap_or("auto");
         let reload =
@@ -187,8 +193,9 @@ impl DesktopScenes {
         self.season = season.into();
         self.theme = id.into();
         self.quality = opts.quality;
+        true
     }
-    fn power(&mut self, opts: &Options, manual: bool, inactive: bool) -> Result<()> {
+    fn power(&mut self, opts: &Options, manual: bool, inactive: bool, busy: bool) -> Result<()> {
         if inactive {
             for layer in &mut self.layers {
                 layer.set_pause(Pause::Inactive)?;
@@ -204,7 +211,7 @@ impl DesktopScenes {
             l.interaction(opts.interactive || using_groups);
             let screens = span.as_deref().unwrap_or_else(|| std::slice::from_ref(d));
             let covered = desktop::covered(screens, &windows);
-            l.set_pause(pause_reason(opts, manual, battery, covered))?;
+            l.set_pause(pause_reason(opts, manual, battery, covered, busy))?;
         }
         Ok(())
     }
@@ -245,6 +252,7 @@ pub struct Wallpaper {
     retry_at: Option<Instant>,
     checked: Option<Instant>,
     pointer_at: Option<Instant>,
+    load: load::Load,
     last_status: Option<Status>,
     failures: u8,
 }
@@ -387,7 +395,7 @@ impl Wallpaper {
         if self.inactive {
             if let Some(scenes) = self.scenes.as_mut()
                 && (!scenes.layers.iter().all(Surface::painted)
-                    || scenes.power(opts, self.manual, true).is_err())
+                    || scenes.power(opts, self.manual, true, false).is_err())
             {
                 self.scenes = None;
             }
@@ -426,13 +434,25 @@ impl Wallpaper {
             self.retry_at = None;
         }
         let scenes = self.scenes.as_mut().unwrap();
-        scenes.change(opts, id, &self.climate, self.climate_version);
-        if check || create {
-            self.checked = Some(t);
-            scenes.power(opts, self.manual, self.inactive)?;
+        if scenes.change(opts, id, &self.climate, self.climate_version) {
+            self.load.show(t);
         }
         for layer in &mut scenes.layers {
             layer.pump(t)?;
+        }
+        let opened = scenes
+            .layers
+            .iter_mut()
+            .fold(false, |any, l| l.take_opened() || any);
+        if opened {
+            self.load.opened(t);
+        }
+        if check || create || opened {
+            self.checked = Some(t);
+            if check && opts.pause_busy {
+                self.load.sample();
+            }
+            scenes.power(opts, self.manual, self.inactive, self.load.busy(t))?;
         }
         if scenes.layers.iter().all(Surface::painted) {
             self.failures = 0
@@ -462,9 +482,9 @@ mod tests {
         assert_eq!(options.coverage(), Target::Span);
     }
     #[test]
-    fn stays_off_until_enabled_and_respects_independent_selection() {
+    fn defaults_leave_icons_alone_and_respect_independent_selection() {
         let mut prefs: Options = serde_json::from_str("{}").unwrap();
-        assert!(!prefs.enabled);
+        assert!(prefs.enabled && !prefs.organizer);
         assert_eq!(prefs.active_theme("winter"), "winter");
         prefs.follow = false;
         assert_eq!(prefs.active_theme("winter"), "star-train");
@@ -495,13 +515,13 @@ mod tests {
     #[test]
     fn pausing_has_a_stable_reason_and_resumes_when_clear() {
         let mut p = Options::default();
-        assert_eq!(pause_reason(&p, false, false, false), Pause::No);
-        assert_eq!(pause_reason(&p, false, true, true), Pause::Battery);
-        assert_eq!(pause_reason(&p, true, true, true), Pause::User);
+        assert_eq!(pause_reason(&p, false, false, false, false), Pause::No);
+        assert_eq!(pause_reason(&p, false, true, true, false), Pause::Battery);
+        assert_eq!(pause_reason(&p, true, true, true, false), Pause::User);
         p.pause_battery = false;
-        assert_eq!(pause_reason(&p, false, true, true), Pause::Covered);
+        assert_eq!(pause_reason(&p, false, true, true, false), Pause::Covered);
         p.pause_covered = false;
-        assert_eq!(pause_reason(&p, false, true, true), Pause::No);
+        assert_eq!(pause_reason(&p, false, true, true, false), Pause::No);
     }
 }
 

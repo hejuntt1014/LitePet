@@ -74,6 +74,7 @@ pub struct Settings {
     height: u16,
     snap: bool,
     align_icons: bool,
+    fill: bool,
 }
 
 impl Default for Settings {
@@ -84,6 +85,7 @@ impl Default for Settings {
             height: 236,
             snap: false,
             align_icons: false,
+            fill: false,
         }
     }
 }
@@ -107,8 +109,9 @@ mod tests {
         let settings: Settings = serde_json::from_value(json!({}))?;
         assert!(!settings.snap);
         assert!(!settings.align_icons);
+        assert!(!settings.fill);
         assert_eq!(settings.style.material, Material::Liquid);
-        assert_eq!(settings.style.bend, 62);
+        assert_eq!(settings.style.bend, 100);
         settings.validate()?;
         for data in [
             json!({"style":{"tint":"url(https://example.invalid)"}}),

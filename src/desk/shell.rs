@@ -22,10 +22,17 @@ use anyhow::{Context, Result, bail, ensure};
 use windows::Win32::{
     Foundation::HWND as Window,
     System::{
-        Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize, IDataObject},
+        Com::{
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+            CoUninitialize, IDataObject,
+        },
         Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE},
     },
-    UI::Shell::{self as shell, Common::ITEMIDLIST, IShellItem, IShellItemArray},
+    UI::Shell::{
+        self as shell,
+        Common::{COMDLG_FILTERSPEC, ITEMIDLIST},
+        IFileDialog, IShellItem, IShellItemArray,
+    },
 };
 use windows_core::PCWSTR;
 use windows_sys::Win32::{
@@ -148,6 +155,52 @@ fn items(paths: &[PathBuf]) -> Result<IShellItemArray> {
         .collect::<Result<Vec<_>>>()?;
     let ptrs = ids.iter().map(|p| p.0.cast_const()).collect::<Vec<_>>();
     unsafe { shell::SHCreateShellItemArrayFromIDLists(&ptrs) }.context("无法读取选中的项目")
+}
+
+/// Returns None when the picker is canceled.
+pub(super) fn layout_path(save: bool) -> Result<Option<PathBuf>> {
+    let _sta = Apartment::enter()?;
+    let class = if save {
+        shell::FileSaveDialog
+    } else {
+        shell::FileOpenDialog
+    };
+    unsafe {
+        let dialog: IFileDialog =
+            CoCreateInstance(&class, None, CLSCTX_INPROC_SERVER).context("无法打开文件选择框")?;
+        let (label, pattern) = (wide("桌面布局 (*.json)"), wide("*.json"));
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+            pszName: PCWSTR(label.as_ptr()),
+            pszSpec: PCWSTR(pattern.as_ptr()),
+        }])?;
+        dialog.SetDefaultExtension(PCWSTR(wide("json").as_ptr()))?;
+        dialog.SetTitle(PCWSTR(
+            wide(if save {
+                "导出桌面布局"
+            } else {
+                "导入桌面布局"
+            })
+            .as_ptr(),
+        ))?;
+        if save {
+            dialog.SetFileName(PCWSTR(wide("LitePet 桌面布局").as_ptr()))?;
+        }
+        if let Err(e) = dialog.Show(None) {
+            // HRESULT_FROM_WIN32(ERROR_CANCELLED)
+            return if e.code().0 as u32 == 0x8007_04c7 {
+                Ok(None)
+            } else {
+                Err(e).context("无法打开文件选择框")
+            };
+        }
+        let raw = dialog
+            .GetResult()?
+            .GetDisplayName(shell::SIGDN_FILESYSPATH)
+            .context("请选择本机文件")?;
+        let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+        CoTaskMemFree(Some(raw.0.cast()));
+        Ok(Some(path))
+    }
 }
 
 fn execute(owner: HWND, path: &Path, properties: bool) -> Result<()> {

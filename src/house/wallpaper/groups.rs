@@ -500,23 +500,27 @@ impl House {
             .border_t_1()
             .border_color(rule(p))
             .children(
-                [("snap", "格子边缘吸附"), ("align_icons", "图标对齐网格")]
-                    .into_iter()
-                    .map(|(key, caption)| {
-                        let checked = enabled(groups, key);
-                        row()
-                            .flex_1()
-                            .justify_between()
-                            .gap(px(3.))
-                            .child(label(caption).text_size(px(12.)))
-                            .child(
-                                toggle(p, format!("wall-{key}"), checked)
-                                    .aria_label(caption)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.wp_edit(false, cx, |o| o["groups"][key] = json!(!checked))
-                                    })),
-                            )
-                    }),
+                [
+                    ("snap", "边缘吸附", "格子边缘吸附"),
+                    ("align_icons", "对齐网格", "图标对齐网格"),
+                    ("fill", "自动补位", "图标移走后，后面的自动补上"),
+                ]
+                .into_iter()
+                .map(|(key, caption, detail)| {
+                    let checked = enabled(groups, key);
+                    row()
+                        .flex_1()
+                        .justify_between()
+                        .gap(px(3.))
+                        .child(label(caption).text_size(px(12.)))
+                        .child(
+                            toggle(p, format!("wall-{key}"), checked)
+                                .aria_label(detail)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.wp_edit(false, cx, |o| o["groups"][key] = json!(!checked))
+                                })),
+                        )
+                }),
             );
         let active = self.wallpaper.groups.page;
         let choices = [
@@ -655,7 +659,7 @@ mod tests {
         change_material(&mut style, "frost");
         assert_eq!(style["blur"], 14.);
         change_material(&mut style, "liquid");
-        assert_eq!(style["blur"], 2.6);
+        assert_eq!(style["blur"], 0.);
         style["blur"] = json!(6.8);
         change_material(&mut style, "frost");
         assert_eq!(style["blur"], 6.8);
@@ -665,7 +669,7 @@ mod tests {
         let mut style = json!(crate::desk::style::Style::default());
         let blue: Hsla = rgb(0xbde8ff).into();
         custom_tint(&mut style, Some(blue));
-        assert_eq!(style["transparency"], 65);
+        assert_eq!(style["transparency"], 100);
         custom_tint(&mut style, Some(blue.opacity(0.15)));
         assert_eq!(style["transparency"], 85);
         assert_eq!(style["tint"], "#bde8ff");

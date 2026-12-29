@@ -196,6 +196,9 @@ impl Surface {
             .map(|b| std::mem::take(&mut b.actions))
             .unwrap_or_default()
     }
+    pub fn take_opened(&mut self) -> bool {
+        self.board.as_mut().is_some_and(|b| std::mem::take(&mut b.opened))
+    }
     pub fn set_climate(&mut self, climate: &Value) {
         self.climate = climate.clone();
         self.needs_climate = true;
@@ -299,7 +302,8 @@ impl Surface {
     // Keep uninterrupted playback and on-demand updates. Never suspend
     // the organizer, which must accept input even when animation is paused.
     fn memory_hint(&mut self) {
-        let low = !self.interactive || self.pause != Pause::No;
+        // Trimming memory for a pause of a few seconds would only add work.
+        let low = !self.interactive || !matches!(self.pause, Pause::No | Pause::Busy);
         if self.painted() && self.low_memory != low {
             crate::native::webview_memory(&self.view, low);
             self.low_memory = low;

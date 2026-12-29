@@ -158,6 +158,7 @@ fn status(info: &Value, on: bool) -> String {
             "inactive" => "屏幕不可用，已暂停",
             "covered" => "窗口铺满屏幕，已暂停",
             "battery" => "使用电池，已暂停",
+            "busy" => "电脑正忙，暂时停下",
             _ => "已暂停",
         }
         .to_string(),
@@ -539,7 +540,7 @@ impl House {
                 });
             row()
                 .w_full()
-                .min_h(px(if desc.is_empty() || compact { 39. } else { 53. }))
+                .min_h(px(if desc.is_empty() || compact { 34. } else { 53. }))
                 .justify_between()
                 .child(title)
                 .child(
@@ -625,6 +626,7 @@ impl House {
             ("interactive", "鼠标互动", "指针在桌面上移动时，场景会有回应"),
             ("pause_covered", "窗口铺满屏幕时暂停", ""),
             ("pause_battery", "使用电池时暂停", ""),
+            ("pause_busy", "打开文件或电脑繁忙时暂停", ""),
         ] {
             rows = rows
                 .child(sep(p).bg(rule(p)))

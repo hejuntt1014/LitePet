@@ -156,8 +156,8 @@ impl App {
                 "control window failed to persist final theme"
             );
             ensure!(
-                !self.vault.prefs.wallpaper.enabled,
-                "preview enabled desktop wallpaper"
+                self.vault.prefs.wallpaper.enabled && !self.vault.prefs.wallpaper.organizer,
+                "preview changed desktop wallpaper"
             );
             println!(
                 "LITEPET_SMOKE_OK {} pages and states",

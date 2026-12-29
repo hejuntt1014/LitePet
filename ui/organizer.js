@@ -193,6 +193,8 @@
       dirty = false,
       redraw = false,
       dropped = null;
+    let away = new Map(),
+      sweepTimer;
     let manual = new Map(),
       shown = new Map(),
       overflow = [],
@@ -422,6 +424,44 @@
         }
       }
     }
+    // With filling on, the icons right after a vacated cell move up one place.
+    // A gap left on purpose stays, and so does every freely placed icon.
+    function closeGaps(cells) {
+      placement();
+      const order = [...grid().keys()];
+      const occupied = new Map();
+      for (const [id, c] of shown) if (!manual.has(id)) occupied.set(String(c), id);
+      const gaps = cells.map((c) => order.indexOf(String(c))).filter((i) => i >= 0);
+      for (let i of gaps.sort((a, b) => b - a)) {
+        if (occupied.has(order[i])) continue;
+        for (let id; (id = occupied.get(order[i + 1])); i++) {
+          layout.loose[id] = order[i].split(',').map(Number);
+          occupied.delete(order[i + 1]);
+          occupied.set(order[i], id);
+        }
+      }
+    }
+    const vacated = (ids) =>
+      prefs.fill ? ids.filter((id) => layout.loose[id] && !layout.free[id]).map((id) => layout.loose[id]) : [];
+    // Saving a document can remove it for a moment, so wait before closing up.
+    function sweep() {
+      clearTimeout(sweepTimer);
+      if (!ready() || !prefs.fill) return away.clear();
+      for (const id of away.keys()) if (items.has(id) || !layout.loose[id]) away.delete(id);
+      const now = Date.now();
+      for (const id of Object.keys(layout.loose)) if (!items.has(id) && !away.has(id)) away.set(id, now);
+      if (!away.size) return;
+      const lost = [...away].filter(([, at]) => now - at >= 2000).map(([id]) => id);
+      if (lost.length && !drag && !nativeDrag && !editing && !inspector) {
+        const cells = vacated(lost);
+        for (const id of lost) away.delete(id);
+        removeFromLayout(lost);
+        closeGaps(cells);
+        save();
+        render();
+      }
+      if (away.size) sweepTimer = setTimeout(sweep, 700);
+    }
     function reconcile() {
       if (!ready()) return;
       if (fresh && items.size) {
@@ -466,6 +506,7 @@
       }
       if (dirty) flush();
       render();
+      sweep();
     }
 
     function iconFor(it) {
@@ -1186,6 +1227,7 @@
           : [
               ['新建格子', 'grid', () => createBox(pos)],
               ['整理散放图标', 'sort', sort, '>'],
+              ['桌面布局', 'stack', layoutMenu, '>'],
             ]),
         null,
         ['季节、天气与时段', 'sun', weatherMenu, '>'],
@@ -1193,6 +1235,20 @@
         ['显示设置', 'monitor', () => ask('settings', { page: 'display' })],
         ['恢复系统图标', 'restore', () => ask('disable')],
       ]);
+    }
+
+    function layoutMenu() {
+      return [
+        [
+          '导入布局…',
+          'folder',
+          () =>
+            confirm('导入的布局会替换现在的格子和图标位置，文件不受影响。', '选择文件', (ok) => {
+              if (ok) ask('importLayout');
+            }),
+        ],
+        ['导出布局…', 'file', () => ask('exportLayout')],
+      ];
     }
 
     function clearTarget() {
@@ -1299,12 +1355,14 @@
           const y = where.at.y + (prev && first ? prev.y - first.y : 0);
           return [clamp(x, 0, area.w - CW), clamp(y, 0, area.h - CH)];
         });
+        const left = vacated(ids);
         removeFromLayout(ids);
         ids.forEach((id, i) => {
           const [x, y] = coords[i];
           layout.loose[id] = cell({ x: x + CW / 2, y: y + CH / 2 });
           layout.free[id] = [x, y];
         });
+        closeGaps(left);
         if (finder) closeSearch();
         save();
         render();
@@ -1336,8 +1394,10 @@
           }
         }
       }
+      const left = vacated(ids);
       removeFromLayout(ids);
       assign(ids, where, relative);
+      closeGaps(left);
       if (finder) closeSearch();
       save();
       render();
@@ -1815,7 +1875,10 @@
           }
         }
       }
-      if (settingsChanged) render();
+      if (settingsChanged) {
+        render();
+        sweep();
+      }
       if (msg.layoutSaved === version) {
         dirty = false;
         retries = 0;
@@ -1826,10 +1889,16 @@
       }
       if (has(msg, 'layout')) {
         inspector?.close(false);
+        if (msg.imported && drag) finishDrag(null, true);
         fresh = msg.layout == null;
         layout = normalize(msg.layout);
         indexGroups();
         for (const ids of earlyRenames.splice(0)) renamed(...ids);
+        if (msg.imported) {
+          save();
+          const { missing } = msg.imported;
+          toast(missing ? '布局已导入，有 ' + missing + ' 个图标不在这个桌面上' : '布局已导入');
+        }
         if (loaded) reconcile();
       }
       if (Array.isArray(msg.renamed)) renamed(...msg.renamed);

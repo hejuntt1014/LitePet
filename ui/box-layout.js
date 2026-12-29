@@ -48,6 +48,7 @@
       height: clamp(Math.round(Number(input?.height) || 236), minHeight, 8192),
       snap: input?.snap === true,
       align_icons: input?.align_icons === true,
+      fill: input?.fill === true,
       style: style(input?.style),
     };
   }

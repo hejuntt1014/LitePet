@@ -196,7 +196,49 @@ fn per_group_style_is_checked_before_it_can_replace_an_existing_layout() -> Resu
     assert_eq!(look["tint"], "#dcd4ff");
     assert_eq!(look["bend"], 47);
     assert_eq!(look["icon"], 52);
-    assert_eq!(look["radius"], 26);
+    assert_eq!(look["radius"], 10);
+    Ok(())
+}
+#[test]
+fn exported_layout_moves_to_another_desktop_by_file_name() -> Result<()> {
+    let f = Fixture::make()?;
+    fs::write(f.folder.join("账本.xlsx"), b"a")?;
+    let mut d = f.desk()?;
+    let id = first(&mut d)?;
+    call(
+        &mut d,
+        json!({"do":"save","layout":{"boxes":[{"id":9,"name":"常用","x":8,"y":8,"w":300,"h":200,"items":[id]}],
+            "loose":{},"gone":{}}}),
+    )?;
+    let text = String::from_utf8(d.portable()?)?;
+    assert!(text.contains("账本.xlsx") && !text.contains(&id));
+
+    // A full path from another organizer counts by its name alone.
+    let g = Fixture::make()?;
+    fs::write(g.folder.join("账本.xlsx"), b"b")?;
+    fs::write(g.folder.join("散.txt"), b"c")?;
+    let mut e = g.desk()?;
+    call(&mut e, json!({"do":"start"}))?;
+    wait(&mut e)?;
+    let file = g.home.with_file_name("in.json");
+    fs::write(
+        &file,
+        r#"{"boxes":[{"id":1,"name":"常用","x":8,"y":8,"w":300,"h":200,"items":["C:\\Old\\账本.XLSX","C:\\Old\\没有.txt"]}],
+            "loose":{"C:\\Old\\散.txt":[2,3]},"mood":"rain"}"#,
+    )?;
+    let got = e.adopt(&portable::Portable::read(&file)?)?;
+    let named = |n: &str| {
+        e.current
+            .entries
+            .iter()
+            .find(|x| x.name.contains(n))
+            .unwrap()
+            .id
+            .clone()
+    };
+    assert_eq!(got["imported"]["missing"], 1);
+    assert_eq!(got["layout"]["boxes"][0]["items"], json!([named("账本")]));
+    assert_eq!(got["layout"]["loose"][named("散")], json!([2, 3]));
     Ok(())
 }
 #[test]

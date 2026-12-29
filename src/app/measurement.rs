@@ -86,6 +86,7 @@ fn run(mode: Scenario) -> Result<()> {
             theme: "sea-train".into(),
             target: crate::wallpaper::Target::Primary,
             pause_battery: false,
+            pause_busy: false,
             pause_covered: false,
             organizer,
             ..Default::default()
