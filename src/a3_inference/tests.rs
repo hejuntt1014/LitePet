@@ -4,68 +4,16 @@ use litepet_core::art::Book;
 use serde_json::json;
 use std::{process::Command, time::Instant};
 
-fn tensor(dtype: &str, shape: &[usize], value: u8) -> Value {
-    let width = match dtype {
-        "float32" => 4,
-        "int64" => 8,
-        _ => 1,
+pub(crate) fn rl_payload(rows: usize) -> Value {
+    let zeros = |shape: &[usize]| {
+        let bytes = vec![0u8; shape.iter().product::<usize>() * size_of::<f32>()];
+        json!({"dtype":"float32","shape":shape,"data":STANDARD.encode(bytes)})
     };
-    let mut bytes = vec![0; shape.iter().product::<usize>() * width];
-    for x in bytes.chunks_exact_mut(width) {
-        x[0] = value;
-    }
-    json!({"dtype":dtype,"shape":shape,"data":STANDARD.encode(bytes)})
-}
-
-fn example(name: &str, branches: usize, moves: usize) -> Value {
-    let mut feeds = json!({});
-    let mut input = |key: &str, ty: &str, dims: &[usize], value| feeds[key] = tensor(ty, dims, value);
-    let grand = name.starts_with("grand-");
-    let index = if grand { "uint8" } else { "int64" };
-    let n = if name.ends_with("-play") { 1 } else { branches };
-    match name {
-        "grand-declare" | "rnad-declare" => {
-            input("hand_feat", "float32", &[1, if grand { 80 } else { 76 }], 0)
-        }
-        "rl-v6" | "rl-v9" => input(
-            "obs_action",
-            "float32",
-            &[moves, if name == "rl-v6" { 902 } else { 1425 }],
-            0,
-        ),
-        "rl" => {
-            input("obs_static", "float32", &[moves, 556], 0);
-            input("hist_tokens", "float32", &[moves, 24, 88], 0);
-            input("action_feat", "float32", &[moves, 111], 0);
-        }
-        _ => {
-            input("actor_cards", "uint8", &[n, 16, 52], 0);
-            input("actor_global", "float32", &[n, if grand { 104 } else { 96 }], 0);
-            input("hist_meta", index, &[n, 3, 7], 1);
-            input("hist_cards", "int64", &[n, 3], 1);
-            if name.ends_with("-critic") {
-                input("oracle_extra_cards", "uint8", &[n, 4, 52], 0);
-                input("oracle_extra_global", "float32", &[n, 16], 0);
-            } else {
-                input("id_valid_mask", "uint8", &[n, 16], 1);
-                input("seat_active_mask", "uint8", &[n, 3], 1);
-                let batch = name.ends_with("-batch");
-                let dims = |width| {
-                    if batch {
-                        vec![n, moves, width]
-                    } else {
-                        vec![moves, width]
-                    }
-                };
-                input("action_cards", index, &dims(5), 52);
-                input("action_meta", "float32", &dims(if grand { 34 } else { 28 }), 0);
-                if batch {
-                    input("action_valid", "uint8", &[n, moves], 1);
-                }
-            }
-        }
-    }
-    json!({"model":name,"inputs":feeds})
+    json!({"model":"rl","inputs":{
+        "obs_static": zeros(&[rows, 556]),
+        "hist_tokens": zeros(&[rows, 24, 88]),
+        "action_feat": zeros(&[rows, 111]),
+    }})
 }
 
 fn await_reply(worker: &mut Worker, id: u64) -> Result<Value> {
@@ -99,27 +47,42 @@ fn floats(output: &Value) -> Vec<f32> {
 
 #[test]
 fn rejects_foreign_models_wrong_dtypes_dimensions_and_sizes() {
-    let mut value = example("rnad-play", 2, 3);
-    assert!(tensors::Input::parse(value.clone()).is_ok());
-    for invalid in ["../rl", "rl.onnx", "https://example.invalid/a", "onnxruntime.dll"] {
-        value["model"] = json!(invalid);
-        assert!(tensors::Input::parse(value.clone()).is_err());
+    let valid = rl_payload(3);
+    assert!(tensors::Input::parse(valid.clone()).is_ok());
+    for invalid in [
+        "../rl",
+        "rl.onnx",
+        "https://example.invalid/a",
+        "onnxruntime.dll",
+        "rnad-play",
+        "grand-declare",
+        "rl-v6",
+        "rl-v9",
+    ] {
+        let mut payload = valid.clone();
+        payload["model"] = json!(invalid);
+        assert!(tensors::Input::parse(payload).is_err(), "{invalid}");
     }
     for (key, field, bad) in [
-        ("hist_meta", "dtype", json!("float32")),
-        ("hist_cards", "data", json!("AAAA")),
-        ("actor_cards", "shape", json!([1, 16, 51])),
-        ("action_meta", "shape", json!([3, 34])),
-        ("action_cards", "shape", json!([1537, 5])),
-        ("hist_cards", "shape", json!([1, 97])),
+        ("hist_tokens", "dtype", json!("int64")),
+        ("obs_static", "data", json!("AAAA")),
+        ("obs_static", "shape", json!([3, 555])),
+        ("hist_tokens", "shape", json!([3, 23, 88])),
+        ("hist_tokens", "shape", json!([3, 24, 89])),
+        ("action_feat", "shape", json!([3, 110])),
     ] {
-        let mut payload = example("rnad-play", 1, 3);
+        let mut payload = valid.clone();
         payload["inputs"][key][field] = bad;
         assert!(tensors::Input::parse(payload).is_err(), "{key} {field}");
     }
-    let mut value = example("grand-batch", 2, 5);
-    value["inputs"]["extra"] = tensor("uint8", &[1], 1);
-    assert!(tensors::Input::parse(value).is_err());
+    let mut mismatched = valid.clone();
+    mismatched["inputs"]["action_feat"] = rl_payload(2)["inputs"]["action_feat"].take();
+    assert!(tensors::Input::parse(mismatched).is_err());
+    assert!(tensors::Input::parse(rl_payload(0)).is_err());
+    assert!(tensors::Input::parse(rl_payload(129)).is_err());
+    let mut extra = valid;
+    extra["inputs"]["extra"] = extra["inputs"]["obs_static"].clone();
+    assert!(tensors::Input::parse(extra).is_err());
 }
 
 // Windows locks the loaded DLL for the lifetime of the process. Isolate the
@@ -154,26 +117,16 @@ fn all_embedded_models_work_alongside_hd() -> Result<()> {
         let mut custom = Book::default();
         custom.insert("idle", "待机", original.first())?;
         let mut hd = crate::hd::Hd::start(dir, &custom);
-        for (i, m) in catalog::MODELS.iter().enumerate() {
-            let id = i as u64;
-            let name = m.name;
-            let payload = example(name, 4, 3);
-            let start = Instant::now();
-            worker.submit(id, payload)?;
-            let result = await_reply(&mut worker, id).with_context(|| name)?;
-            let (key, len) = match name {
-                "rl" => ("play_q", 3),
-                "rl-v6" | "rl-v9" => ("q_value", 3),
-                _ if name.ends_with("-batch") => ("action_logits", 12),
-                _ if name.ends_with("-critic") => ("oracle_value", 4),
-                _ if name.ends_with("-declare") => ("delta_ev", 1),
-                _ => ("action_probs", 3),
-            };
-            let values = floats(&result["outputs"][key]);
-            assert_eq!(values.len(), len);
-            assert!(values.iter().all(|v| v.is_finite()), "{name}: {values:?}");
-            eprintln!("{name} cold {:?}, {key} {}", start.elapsed(), values[0]);
-        }
+        let start = Instant::now();
+        worker.submit(101, rl_payload(1))?;
+        let single = await_reply(&mut worker, 101)?;
+        let outputs = &single["outputs"];
+        assert_eq!(outputs["play_q"]["shape"], json!([1]));
+        assert_eq!(outputs["declare_q"]["shape"], json!([1, 2]));
+        let score = floats(&outputs["play_q"])[0];
+        assert!(score.is_finite());
+        assert!(floats(&outputs["declare_q"]).iter().all(|v| v.is_finite()));
+        eprintln!("rl cold {:?}, play_q {score}", start.elapsed());
         let deadline = Instant::now() + Duration::from_secs(90);
         while hd.progress() < 1. {
             hd.poll();
@@ -182,21 +135,12 @@ fn all_embedded_models_work_alongside_hd() -> Result<()> {
             thread::sleep(Duration::from_millis(2));
         }
         assert_eq!(hd.frame("idle", 0).unwrap().dimensions(), (384, 416));
-        for name in ["grand-batch", "rnad-batch"] {
-            worker.submit(105, example(name, 64, 65))?;
-            let large = await_reply(&mut worker, 105)?;
-            assert_eq!(large["outputs"]["action_logits"]["shape"], json!([64, 65]));
-            let values = floats(&large["outputs"]["action_logits"]);
-            assert!(values.iter().all(|v| v.is_finite()));
-            worker.submit(106, example(name, 1, 65))?;
-            let single = await_reply(&mut worker, 106)?;
-            let one = floats(&single["outputs"]["action_logits"]);
-            assert!(
-                values
-                    .chunks_exact(65)
-                    .all(|row| row.iter().zip(&one).all(|(a, b)| (a - b).abs() < 0.002))
-            );
-        }
+        // The game scores at most 128 candidate plays per call.
+        worker.submit(102, rl_payload(128))?;
+        let batch = await_reply(&mut worker, 102)?;
+        let plays = &batch["outputs"]["play_q"];
+        assert_eq!(plays["shape"], json!([128]));
+        assert!(floats(plays).iter().all(|v| (v - score).abs() < 0.002));
         Ok(())
     })
 }
@@ -258,7 +202,7 @@ fn matches_reference_cpu_tensors() -> Result<()> {
             );
         }
         eprintln!("verified {count} values across {} models", sessions.len());
-        assert_eq!(sessions.len(), 11);
+        assert_eq!(sessions.len(), catalog::MODELS.len());
         Ok(())
     })
 }

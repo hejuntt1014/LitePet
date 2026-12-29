@@ -503,13 +503,9 @@ fn large_multibyte_documents_keep_their_utf8_boundaries_out_of_live_updates() {
 #[test]
 fn local_inference_is_bound_to_the_active_a3_session() -> Result<()> {
     crate::a3_inference::tests::isolated(|cache| {
-        use base64::{Engine, engine::general_purpose::STANDARD};
         let root = tempdir().unwrap();
         let mut f = Fixture::default();
-        let sample = STANDARD.encode([0u8; 80 * 4]);
-        let mut msg = json!({"id":1,"payload":{"model":"grand-declare","inputs":{
-            "hand_feat":{"dtype":"float32","shape":[1,80],"data":sample}
-        }}});
+        let mut msg = json!({"id":1,"payload":crate::a3_inference::tests::rl_payload(1)});
         f.send(&root, json!({"action":"game.open","id":"gomoku"}))
             .unwrap();
         msg["session"] = f.state()["session"]["key"].clone();
@@ -539,11 +535,11 @@ fn local_inference_is_bound_to_the_active_a3_session() -> Result<()> {
         };
         assert_eq!(reply["session"], key);
         assert_eq!(reply["id"], 1);
-        assert!(
-            reply["outputs"].as_object().is_some_and(|o| !o.is_empty()),
-            "{reply}"
-        );
-        assert!(!f.state().to_string().contains("hand_feat"));
+        assert_eq!(reply["outputs"]["declare_q"]["shape"], json!([1, 2]), "{reply}");
+        let state = f.state().to_string();
+        for key in ["obs_static", "hist_tokens", "action_feat"] {
+            assert!(!state.contains(key));
+        }
         msg["id"] = 2.into();
         assert!(f.rt.infer(cache, &msg).is_none());
         f.send(&root, json!({"action":"game.resume","session":key}))
