@@ -153,7 +153,8 @@
     const notice = div('od-toast');
     notice.setAttribute('role', 'status');
     notice.hidden = true;
-    const launcher = button('搜索桌面', 'search', () => search(), 'od-launcher');
+    const launcher = button('搜索桌面', 'search', toggleSearch, 'od-launcher');
+    launcher.setAttribute('aria-expanded', 'false');
     const counter = el('small', 'od-counter');
     launcher.append(counter);
     root.append(loose, boxes, launcher, overlays, notice);
@@ -872,10 +873,15 @@
       tabs.hidden = !layout.boxes.length;
       updateSelection();
     }
+    function toggleSearch() {
+      if (finder) closeSearch();
+      else search();
+    }
     function closeSearch() {
       if (!finder) return;
       panels.remove(finder.node);
       finder = null;
+      launcher.setAttribute('aria-expanded', 'false');
       cursor = anchor = null;
       pick([]);
       focus();
@@ -901,6 +907,7 @@
         overlays.append(node);
         panels.add(node);
         finder = { node, input, list, tabs, count, group: null };
+        launcher.setAttribute('aria-expanded', 'true');
         input.oninput = () => {
           list.scrollTop = 0;
           pick([]);
@@ -1725,12 +1732,17 @@
         if (e.key === 'Escape' && !e.isComposing) inspector.close(false);
         return;
       }
-      if (!ready() || e.isComposing || e.target.closest('input')) return;
+      if (!ready() || e.isComposing || (e.target.closest('input') && e.target !== finder?.input)) return;
       const run = (fn) => {
         e.preventDefault();
         e.stopPropagation();
         fn();
       };
+      if (e.ctrlKey && !e.altKey && /^f$/i.test(k) && !dialog && !menus.length && !editing && !drag && !nativeDrag)
+        return run(() => {
+          if (!e.repeat) toggleSearch();
+        });
+      if (e.target === finder?.input) return;
       if (dialog) {
         if (k === 'Escape') return run(() => dialog.finish(false));
         if (k === 'Tab')
@@ -1770,7 +1782,7 @@
       }
       if (editing || drag || nativeDrag) return;
       if (k === 'F5') return run(() => ask('list'));
-      if (k === 'F3' || (e.ctrlKey && /^f$/i.test(k))) return run(() => search());
+      if (k === 'F3') return run(() => search());
       if ((k === 'Enter' || k === ' ') && e.target.closest('button')) return;
       const paths = chosen(),
         only = paths.length === 1 ? items.get(paths[0]) : null;

@@ -88,6 +88,7 @@ struct Layout {
 #[derive(Default)]
 pub(super) struct Field {
     layout: Option<Layout>,
+    desktop: bool,
     items: Vec<Mote>,
     pops: Vec<Pop>,
     elapsed: f32,
@@ -114,7 +115,11 @@ impl Field {
             dry,
             sunny,
         } = layout;
-        let area = (w * h / (1_000_000. * f * f)).clamp(0.35, 2.0);
+        let area = if self.desktop {
+            (w * h / 1_000_000.).min(3.5)
+        } else {
+            (w * h / (1_000_000. * f * f)).clamp(0.35, 2.0)
+        };
         let mut add = |(kind, density, low, high, speed): Spec| {
             let count = (area * density).round().max(1.) as u32;
             for i in 0..count {
@@ -139,6 +144,9 @@ impl Field {
                 }
                 add(spec);
             }
+        }
+        if self.desktop {
+            return;
         }
         match season {
             Some(0) => add((Petal, 21., 8., 16., 27.)),
@@ -165,7 +173,9 @@ impl Field {
     ) {
         let animated = playback.effects;
         let (x, y, w, h) = geometry(bounds);
-        let f = (w / 1280.).min(h / 810.).clamp(0.45, 1.);
+        self.desktop = matches!(window, Window::Gpu(..));
+        let fit = (w / 1280.).min(h / 810.);
+        let f = if self.desktop { 1. } else { fit.clamp(0.45, 1.) };
         let layout = Layout {
             theme,
             w,
@@ -194,7 +204,13 @@ impl Field {
             Xiaoke if animated => details::night(window, bounds, t, f, pointer),
             _ => {}
         }
-        air.foreground(window, bounds, t, f, animated);
+        air.foreground(
+            window,
+            bounds,
+            t,
+            if self.desktop { fit.clamp(0.47, 1.8) } else { f },
+            animated,
+        );
         self.stars.clear();
         for p in &mut self.items {
             if animated {

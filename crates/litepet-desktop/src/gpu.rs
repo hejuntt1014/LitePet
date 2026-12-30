@@ -25,7 +25,8 @@ pub struct Output {
     surface: w::Surface<'static>,
     config: w::SurfaceConfiguration,
     pub frame: Frame,
-    backdrop: Option<(w::TextureView, w::BindGroup)>,
+    backdrop: Option<(w::Texture, w::BindGroup)>,
+    reduced: Option<(w::TextureView, w::BindGroup)>,
     buffer: w::Buffer,
     white: w::BindGroup,
     pub capture: Option<std::path::PathBuf>,
@@ -210,7 +211,9 @@ impl Device {
         }
         surface.configure(&r.device, &config);
         let frame = Frame {
-            split: None,
+            lenses: vec![],
+            reduction: None,
+            sprite_bottom: None,
             label_rasterizer: None,
             device: self.clone(),
             tick: 0,
@@ -221,6 +224,7 @@ impl Device {
         };
         Ok(Output {
             backdrop: None,
+            reduced: None,
             surface,
             config,
             frame,
@@ -251,7 +255,11 @@ impl Output {
         r.queue.write_buffer(&self.buffer, 0, data);
         let view = swap.texture.create_view(&Default::default());
         let mut encoder = r.device.create_command_encoder(&Default::default());
-        if f.split.is_some() && self.backdrop.is_none() {
+        if !f.lenses.is_empty() && self.backdrop.is_none() {
+            ensure!(
+                self.config.usage.contains(w::TextureUsages::COPY_SRC),
+                "显示器不支持桌面玻璃取样"
+            );
             let tex = r.device.create_texture(&w::TextureDescriptor {
                 label: Some("desktop glass source"),
                 size: swap.texture.size(),
@@ -259,28 +267,47 @@ impl Output {
                 sample_count: 1,
                 dimension: w::TextureDimension::D2,
                 format: self.config.format,
-                usage: w::TextureUsages::TEXTURE_BINDING | w::TextureUsages::RENDER_ATTACHMENT,
+                usage: w::TextureUsages::TEXTURE_BINDING | w::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             let source = tex.create_view(&Default::default());
             let bind = f.device.bind(&source);
-            self.backdrop = Some((source, bind));
+            self.backdrop = Some((tex, bind));
         }
-        let split = f.split.unwrap_or(0);
-        for (view, commands) in self
-            .backdrop
-            .iter()
-            .filter(|_| split > 0)
-            .map(|(src, _)| (src, &f.batches[..split]))
-            .chain(std::iter::once((&view, &f.batches[split..])))
-        {
+        if f.reduction.is_some() && self.reduced.is_none() {
+            let small = r
+                .device
+                .create_texture(&w::TextureDescriptor {
+                    label: Some("desktop glass prefilter"),
+                    size: w::Extent3d {
+                        width: self.config.width.div_ceil(4),
+                        height: self.config.height.div_ceil(4),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: w::TextureDimension::D2,
+                    format: self.config.format,
+                    usage: w::TextureUsages::TEXTURE_BINDING | w::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default());
+            let bind = f.device.bind(&small);
+            self.reduced = Some((small, bind));
+        }
+        let mut reduced = false;
+        let mut start = 0;
+        let mut load = w::LoadOp::Clear(w::Color::BLACK);
+        for layer in 0..=f.lenses.len() {
+            let stop = f.lenses.get(layer).map_or(f.batches.len(), |v| v.0);
+            let commands = &f.batches[start..stop];
             let mut pass = encoder.begin_render_pass(&w::RenderPassDescriptor {
                 color_attachments: &[Some(w::RenderPassColorAttachment {
-                    view,
+                    view: &view,
                     resolve_target: None,
                     depth_slice: None,
                     ops: w::Operations {
-                        load: w::LoadOp::Clear(w::Color::BLACK),
+                        load,
                         store: w::StoreOp::Store,
                     },
                 })],
@@ -292,13 +319,78 @@ impl Output {
                 let bind = if *id == 0 {
                     &self.white
                 } else if *id == u64::MAX {
-                    &self.backdrop.as_ref().unwrap().1
+                    if reduced {
+                        &self.reduced.as_ref().unwrap().1
+                    } else {
+                        &self.backdrop.as_ref().unwrap().1
+                    }
                 } else {
                     &f.textures[id].bind
                 };
                 pass.set_bind_group(0, bind, &[]);
                 pass.draw(range.clone(), 0..1);
             }
+            drop(pass);
+            // Snapshot the pixels under the next panel, including icons and earlier panels.
+            let Some(&(_, [x, y, right, bottom], reduce)) = f.lenses.get(layer) else {
+                break;
+            };
+            let origin = w::Origin3d {
+                x: x.floor() as u32,
+                y: y.floor() as u32,
+                z: 0,
+            };
+            let width = (right.ceil() as u32)
+                .min(self.config.width)
+                .saturating_sub(origin.x);
+            let height = (bottom.ceil() as u32)
+                .min(self.config.height)
+                .saturating_sub(origin.y);
+            if width > 0 && height > 0 {
+                encoder.copy_texture_to_texture(
+                    w::TexelCopyTextureInfo {
+                        origin,
+                        ..swap.texture.as_image_copy()
+                    },
+                    w::TexelCopyTextureInfo {
+                        origin,
+                        ..self.backdrop.as_ref().unwrap().0.as_image_copy()
+                    },
+                    w::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            reduced = reduce;
+            if reduce && width > 0 && height > 0 {
+                let mut pass = encoder.begin_render_pass(&w::RenderPassDescriptor {
+                    color_attachments: &[Some(w::RenderPassColorAttachment {
+                        view: &self.reduced.as_ref().unwrap().0,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: w::Operations {
+                            load: w::LoadOp::Clear(w::Color::BLACK),
+                            store: w::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                });
+                let (left, top) = (origin.x / 4, origin.y / 4);
+                pass.set_scissor_rect(
+                    left,
+                    top,
+                    (origin.x + width).div_ceil(4) - left,
+                    (origin.y + height).div_ceil(4) - top,
+                );
+                pass.set_pipeline(&r.pipeline);
+                pass.set_vertex_buffer(0, self.buffer.slice(..));
+                pass.set_bind_group(0, &self.backdrop.as_ref().unwrap().1, &[]);
+                pass.draw(f.reduction.clone().unwrap(), 0..1);
+            }
+            start = stop;
+            load = w::LoadOp::Load;
         }
         let w = self.config.width;
         let h = self.config.height;

@@ -122,11 +122,11 @@ impl Renderer {
             .map_or(0., |t| now.saturating_duration_since(t).as_secs_f32().min(0.12));
         let frame = &mut self.output.frame;
         frame.begin(w, h);
-        self.pending = self
-            .scene
-            .as_mut()
-            .unwrap()
-            .draw(frame, [w, h], air, dt, animated, pointer);
+        self.pending =
+            self.scene
+                .as_mut()
+                .unwrap()
+                .draw(frame, [w, h], air, dt, animated, pointer, self.scale);
         let work = self.display.work;
         if let Some(board) = &mut self.board {
             board.draw(frame, &self.id)

@@ -37,6 +37,22 @@ impl Grid {
         self.scroll.remove(&0);
         self.begin_edit(Edit::Query, String::new());
     }
+    fn close_search(&mut self) {
+        self.search = false;
+        self.edit = None;
+        self.text.clear();
+        self.selected.clear();
+        self.press = None;
+        self.scroll.remove(&0);
+        self.filter = 0;
+    }
+    fn toggle_search(&mut self) {
+        if self.search {
+            self.close_search();
+        } else {
+            self.search();
+        }
+    }
     fn key(&mut self, key: u16, ctrl: bool, alt: bool) {
         if key == VK_ESCAPE {
             if self.menus.pop().is_some() {
@@ -47,9 +63,11 @@ impl Grid {
                 self.cancel();
                 return;
             }
-            if self.edit.is_some() || self.search {
-                self.edit = None;
-                self.search = false;
+            if self.search {
+                self.close_search();
+                return;
+            }
+            if self.edit.take().is_some() {
                 return;
             }
             self.selected.clear();
@@ -60,6 +78,11 @@ impl Grid {
         }
         if !self.menus.is_empty() {
             self.menu_key(key);
+            return;
+        }
+        if ctrl && !alt && key == VK_F && self.drag.is_none() && matches!(self.edit, None | Some(Edit::Query))
+        {
+            self.toggle_search();
             return;
         }
         if self.edit.is_some() {
@@ -110,7 +133,6 @@ impl Grid {
                 self.begin_edit(Edit::Name(id.clone()), self.title(&id).to_owned())
             }
             VK_F3 => self.search(),
-            VK_F if ctrl => self.search(),
             VK_A if ctrl => self.selected = self.files.keys().cloned().collect(),
             VK_C if ctrl => self.files_action("copy"),
             VK_X if ctrl => self.files_action("cut"),
@@ -137,8 +159,7 @@ impl Grid {
             return;
         }
         if hit == Some(Hit::Close) {
-            self.search = false;
-            self.edit = None;
+            self.close_search();
             return;
         }
         if !self.menus.is_empty() && !right {
@@ -151,9 +172,12 @@ impl Grid {
         if !matches!(self.edit, Some(Edit::Query)) {
             self.finish_edit()
         }
-        if self.search && !matches!(hit, Some(Hit::File(_) | Hit::Back | Hit::Tab(_))) {
-            self.search = false;
-            self.edit = None;
+        if !right && hit == Some(Hit::Search) {
+            self.toggle_search();
+            return;
+        }
+        if self.search && !inside(p, self.search_bounds()) {
+            self.close_search();
             return;
         }
         if right {
@@ -205,7 +229,6 @@ impl Grid {
                 self.selected.insert(id.clone());
                 self.drag = Some(Drag::Files(p, id));
             }
-            Some(Hit::Search) => self.search(),
             Some(Hit::Tab(id)) => {
                 self.filter = id;
                 self.scroll.remove(&0);
@@ -230,6 +253,10 @@ impl Grid {
                         p[0] > x + w - 11.,
                         !g.fold && p[1] > y + h - 11.,
                     ];
+                    if let Some(i) = self.layout.boxes.iter().position(|g| g.id == id) {
+                        let group = self.layout.boxes.remove(i);
+                        self.layout.boxes.push(group);
+                    }
                     self.drag = Some(Drag::Box(id, p, b, edge));
                 }
                 self.selected.clear();
@@ -446,7 +473,7 @@ impl Grid {
                     let (cols, step) = draw::grid(w, g.big, style);
                     let n = g.items.iter().filter(|k| self.files.contains_key(*k)).count();
                     n.div_ceil(cols)
-                        .saturating_sub(((h - 46.) / step).floor().max(1.) as usize)
+                        .saturating_sub(((h - 58.) / step).floor().max(1.) as usize)
                 } else {
                     0
                 };

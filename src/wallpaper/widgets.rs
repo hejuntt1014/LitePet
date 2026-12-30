@@ -178,7 +178,7 @@ fn glyph(f: &mut Frame, kind: &str, x: f32, y: f32, s: f32, a: f32) {
         }
     }
     for (dy, ink) in [(1.3, [0.04, 0.09, 0.24, a * 0.7]), (0., col)] {
-        f.sprite(key, [x, y + s * dy, 32. * s, 32. * s], [0., 0., 1., 1.], ink, 0.);
+        f.sprite(key, [x, y + s * dy, 30. * s, 30. * s], [0., 0., 1., 1.], ink, 0.);
     }
 }
 
@@ -205,54 +205,73 @@ pub(super) fn paint(
         let s = h / 64.;
         let a = layout.items[index].opacity as f32 / 100.;
         let label = |f: &mut Frame, text: &str, u: f32, v: f32, px: f32, width: f32, bold: bool| {
-            let pos = [x + s * u, y + s * v];
-            for (dx, dy, alpha) in [(0., 1.2, 0.8), (-0.8, 0., 0.38), (0.8, 0., 0.38)] {
-                f.label(
-                    text,
-                    [pos[0] + dx * s, pos[1] + dy * s],
-                    px * s,
-                    width * s,
-                    bold,
-                    [0.03, 0.08, 0.21, a * alpha],
-                );
-            }
-            f.label(text, pos, px * s, width * s, bold, [1., 1., 1., a]);
+            f.text(
+                text,
+                [x + s * u, y + s * v],
+                px * s,
+                width * s,
+                bold,
+                litepet_desktop::Face::Ui,
+                0.5,
+                [1., 1., 1., a],
+                1.65 * s,
+            );
         };
         if index == 0 {
             let degrees = |key: &str| format!("{:.0}°", current[key].as_f64().unwrap_or_default());
-            glyph(
-                frame,
-                current["kind"].as_str().unwrap_or("cloud"),
-                x,
-                y + 16. * s,
-                s,
-                a,
-            );
-            label(frame, &degrees("temperature"), 73., 8., 36., 76., true);
+            use litepet_desktop::Face;
+            let mut weather =
+                |text: &str, u: f32, v: f32, px: f32, width: f32, bold: bool, face: Face, opacity: f32| {
+                    frame.text(
+                        text,
+                        [x + u * s, y + v * s],
+                        px * s,
+                        width * s,
+                        bold,
+                        face,
+                        0.,
+                        [1., 1., 1., a * opacity],
+                        1.8 * s,
+                    ) / s
+                };
+            let temp = degrees("temperature");
+            let size = if temp.chars().count() > 3 { 39. } else { 48. };
+            let digits = weather(&temp, 39., 32. - size * 0.75, size, 109., true, Face::Number, 1.);
+            let left = 39. + digits + 15.;
+            let width = 255. - left;
             let place = badge["place"]
                 .as_str()
                 .unwrap_or("")
                 .split([',', '，', '·'])
                 .next()
                 .unwrap_or("");
-            label(frame, place, 177., 3., 15., 129., true);
+            weather(place, left, 4., 14., width, true, Face::Ui, 1.);
             let desc = format!(
                 "{}  {} – {}",
                 current["label"].as_str().unwrap_or(""),
                 degrees("min"),
                 degrees("max")
             );
-            label(frame, &desc, 177., 25., 12., 133., false);
+            weather(&desc, left, 24., 13., width, false, Face::Ui, 1.);
             let stamp = current["time"].as_str().and_then(|t| t.get(11..16)).unwrap_or("");
             let stale = if badge["stale"] == true { "缓存 " } else { "" };
-            label(
-                frame,
+            weather(
                 &format!("{stale}{stamp} · Open-Meteo"),
-                177.,
-                44.,
+                left,
+                43.,
                 10.,
-                135.,
+                width,
                 false,
+                Face::Ui,
+                0.88,
+            );
+            glyph(
+                frame,
+                current["kind"].as_str().unwrap_or("cloud"),
+                x,
+                y + 17. * s,
+                s,
+                a,
             );
         } else {
             let line = &climate["lines"][TYPES[index].0];

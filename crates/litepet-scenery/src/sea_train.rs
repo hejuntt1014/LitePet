@@ -10,6 +10,7 @@ mod life;
 mod poster;
 mod scene;
 mod sky;
+pub use sky::{PhotoLight, photo_light};
 mod story;
 mod studio;
 #[cfg(test)]

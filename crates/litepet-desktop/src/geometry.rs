@@ -40,15 +40,24 @@ pub(crate) struct Texture {
     pub seen: u64,
     pub size: [f32; 2],
 }
-pub type Rasterizer = fn(&str, u32, bool, bool) -> Option<image::RgbaImage>;
+#[derive(Clone, Copy, Hash)]
+pub enum Face {
+    Ui,
+    Title,
+    Number,
+    Tile,
+}
+pub type Rasterizer = fn(&str, u32, bool, Face, u32) -> Option<image::RgbaImage>;
 pub struct Frame {
+    pub(crate) sprite_bottom: Option<f32>,
     pub label_rasterizer: Option<Rasterizer>,
     pub(crate) device: super::Device,
     pub(crate) textures: HashMap<u64, Texture>,
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) batches: Vec<(u64, Range<u32>)>,
     pub(crate) tick: u64,
-    pub(crate) split: Option<usize>,
+    pub(crate) lenses: Vec<(usize, Rect, bool)>,
+    pub(crate) reduction: Option<Range<u32>>,
     pub(crate) viewport: [f32; 2],
 }
 impl Frame {
@@ -61,7 +70,8 @@ impl Frame {
     }
     pub fn begin(&mut self, width: f32, height: f32) {
         self.tick += 1;
-        self.split = None;
+        self.lenses.clear();
+        self.reduction = None;
         self.viewport = [2. / width, -2. / height];
         self.vertices.clear();
         self.batches.clear();
@@ -70,6 +80,7 @@ impl Frame {
         let i = self.vertices.len() as u32;
         if let Some((last, range)) = self.batches.last_mut()
             && *last == id
+            && id != u64::MAX
         {
             range.end += n;
         } else {
@@ -133,24 +144,66 @@ impl Frame {
             self.vertices.push(v)
         }
     }
-    /// Freeze just the background, then composite independent glass lenses.
-    pub fn backdrop(&mut self) {
-        if self.split.is_some() {
+    pub fn radial(&mut self, bounds: Rect, color: Color) {
+        let first = self.vertices.len();
+        self.rect(bounds, color, 0., 0., 0.);
+        for v in &mut self.vertices[first..] {
+            v.style[3] = 5.;
+        }
+    }
+    /// A round-ended, antialiased segment. Streaks share the untextured batch.
+    pub fn streak(&mut self, from: [f32; 2], to: [f32; 2], width: f32, color: Color) {
+        let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+        let length = dx.hypot(dy).max(0.001);
+        let (cos, sin) = (dx / length, dy / length);
+        let pad = width * 0.5 + 1.5;
+        let mut v = self.vertex(
+            [0., 0., length, width],
+            color.into(),
+            [width * 0.5, length, 0., 6.],
+        );
+        self.batch(0, 6);
+        for [a, b] in CORNERS {
+            let (x, y) = (a * (length + 2. * pad) - pad, (2. * b - 1.) * pad);
+            v.position_uv = self.xy(from[0] + x * cos - y * sin, from[1] + y * cos + x * sin, x, y);
+            self.vertices.push(v);
+        }
+    }
+    /// The shadow must stay outside the lens, including when the tint is clear.
+    pub fn shadow(&mut self, r: Rect, radius: f32, blur: f32, down: f32, spread: f32, color: Color) {
+        let first = self.vertices.len();
+        self.rect(r, color, radius, 0., blur);
+        for v in &mut self.vertices[first..] {
+            v.style[3] = -1.;
+            v.gradient = [down, spread, 0., 1.];
+        }
+    }
+    pub fn glass(&mut self, r: Rect, radius: f32, blur: f32, bend: f32, tint: Color, scale: f32) {
+        let [x, y, w, h] = r;
+        if tint[3] >= 1. {
+            self.rect(r, tint, radius, 0., 0.);
             return;
         }
-        self.split = Some(self.batches.len());
-        self.glass(
-            [0., 0., 2. / self.viewport[0], -2. / self.viewport[1]],
-            0.,
-            0.,
-            0.,
-            [0.; 4],
-        );
-    }
-    pub fn glass(&mut self, r: Rect, radius: f32, blur: f32, bend: f32, tint: Color) {
-        self.backdrop();
-        let [x, y, w, h] = r;
+        // Reduce large blur footprints before filtering so fine text cannot alias through the glass.
+        let reduce = blur >= 4.;
+        if reduce && self.reduction.is_none() {
+            let first = self.vertices.len() as u32;
+            let mut quad = self.vertex(r, tint.into(), [0., 0., 0., 4.]);
+            for [a, b] in CORNERS {
+                quad.position_uv = [a * 2. - 1., 1. - b * 2., a, b];
+                self.vertices.push(quad);
+            }
+            self.reduction = Some(first..first + 6);
+        }
+        let pad = 5. + blur * 3. + bend * 0.5;
+        self.lenses.push((
+            self.batches.len(),
+            [x - pad, y - pad, x + w + pad, y + h + pad],
+            reduce,
+        ));
         let mut v = self.vertex(r, tint.into(), [radius.min(w.min(h) * 0.5), blur, bend, 3.]);
+        v.gradient[3] = scale;
+        v.gradient[2] = if reduce { 4. } else { 1. };
         self.batch(u64::MAX, 6);
         for [a, b] in CORNERS {
             v.position_uv = self.xy(x + a * w, y + b * h, a, b);
@@ -173,12 +226,27 @@ impl Frame {
             seen: self.tick,
         });
     }
+    /// Limit the last visible row of unrotated list icons and text.
+    pub fn clip_sprites_below(&mut self, y: Option<f32>) {
+        self.sprite_bottom = y;
+    }
     pub fn sprite(&mut self, key: u64, r: Rect, uv: Rect, tint: Color, angle: f32) {
         let Some(t) = self.textures.get_mut(&key) else {
             return;
         };
         t.seen = self.tick;
-        let [x, y, w, h] = r;
+        let [x, y, w, mut h] = r;
+        let mut uv = uv;
+        if let Some(bottom) = self.sprite_bottom
+            && angle == 0.
+            && y + h > bottom
+        {
+            if bottom <= y {
+                return;
+            }
+            uv[3] *= (bottom - y) / h;
+            h = bottom - y;
+        }
         let (sin, cos) = angle.sin_cos();
         let mut v = self.vertex(r, tint.into(), [0., 0., 0., 2.]);
         self.batch(key, 6);
@@ -199,41 +267,83 @@ const CORNERS: [[f32; 2]; 6] = [[0., 0.], [1., 0.], [0., 1.], [0., 1.], [1., 0.]
 
 impl Frame {
     pub fn label(&mut self, text: &str, center: [f32; 2], pixels: f32, width: f32, bold: bool, color: Color) {
-        self.styled_label(text, center, pixels, width, bold, false, color);
+        self.text(text, center, pixels, width, bold, Face::Ui, 0.5, color, 0.);
     }
-    pub fn styled_label(
+    /// Position is the top edge and horizontal anchor (0 left, 0.5 centre, 1 right).
+    /// Limit the raster rather than stretching glyphs to fit narrow columns.
+    pub fn text(
         &mut self,
         text: &str,
-        center: [f32; 2],
+        pos: [f32; 2],
         pixels: f32,
         width: f32,
         bold: bool,
-        playful: bool,
+        face: Face,
+        anchor: f32,
         color: Color,
-    ) {
+        shadow: f32,
+    ) -> f32 {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let Some(raster) = self.label_rasterizer else {
-            return;
+            return 0.;
         };
+        if text.is_empty() || width < 1. {
+            return 0.;
+        }
         let height = pixels.round().clamp(6., 168.) as u32;
+        let limit = (width.floor() as u32).min(4096);
         let mut hash = DefaultHasher::new();
-        (text, height, bold, playful).hash(&mut hash);
+        let pad = (shadow * 3.).ceil() as u32;
+        (text, height, bold, face, limit, pad).hash(&mut hash);
         let key = hash.finish() | (1 << 63);
         if !self.cached(key) {
-            let Some(image) = raster(text, height, bold, playful) else {
-                return;
+            let Some(image) = raster(text, height, bold, face, limit) else {
+                return 0.;
+            };
+            let image = if pad > 0 {
+                // Pack glyph and shadow coverage together. A moving panel reuses one texture.
+                let (w, h) = (image.width() + pad * 2, image.height() + pad * 2);
+                let mut mask = image::GrayImage::new(w, h);
+                for (x, y, pixel) in image.enumerate_pixels() {
+                    mask.put_pixel(x + pad, y + pad, image::Luma([pixel[3]]));
+                }
+                let shade = image::imageops::fast_blur(&mask, pad as f32 / 3.);
+                image::RgbaImage::from_fn(w, h, |x, y| {
+                    image::Rgba([
+                        shade[(x, y.saturating_sub(pad / 4))][0],
+                        255,
+                        255,
+                        mask[(x, y)][0],
+                    ])
+                })
+            } else {
+                image
             };
             self.upload(key, image.width(), image.height(), &image);
         }
-        let Some(t) = self.textures.get(&key) else { return };
+        let Some(t) = self.textures.get(&key) else {
+            return 0.;
+        };
         let [w, h] = t.size;
-        let k = (width / w).min(pixels / height as f32);
+        let used = w - pad as f32 * 2.;
+        let first = self.vertices.len();
         self.sprite(
             key,
-            [(center[0] - w * k * 0.5).round(), center[1].round(), w * k, h * k],
+            [
+                (pos[0] - used * anchor).round() - pad as f32,
+                pos[1].round() - pad as f32,
+                w,
+                h,
+            ],
             [0., 0., 1., 1.],
             color,
             0.,
         );
+        if pad > 0 {
+            for v in &mut self.vertices[first..] {
+                v.style[3] = 2.25;
+            }
+        }
+        used
     }
 }

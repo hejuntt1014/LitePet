@@ -1,12 +1,19 @@
 use super::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 type Rows = Vec<(&'static str, &'static str)>;
+impl Menu {
+    pub(super) fn divider(&self, i: usize) -> bool {
+        self.rows
+            .get(i)
+            .is_some_and(|(key, _)| matches!(*key, "create" | "weather" | "dissolve" | "sky"))
+    }
+    pub(super) fn row_y(&self, i: usize) -> f32 {
+        7. + 34. * i as f32 + 13. * (0..=i).filter(|&n| self.divider(n)).count() as f32
+    }
+}
 impl Grid {
     pub(super) fn menu_bounds(&self, m: &Menu) -> Rect {
-        constrain(
-            [m.at[0], m.at[1], 218., m.rows.len() as f32 * 32. + 12.],
-            self.work,
-        )
+        constrain([m.at[0], m.at[1], 246., m.row_y(m.rows.len()) + 7.], self.work)
     }
     pub(super) fn context(&mut self, id: u64, point: Point) {
         self.target = id;
@@ -129,7 +136,7 @@ impl Grid {
             } else {
                 x + w
             },
-            y + 32. * i as f32,
+            y + self.menus[m].row_y(i) - 7.,
         ];
         self.menus.push(Menu {
             at,

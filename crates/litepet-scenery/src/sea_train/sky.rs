@@ -210,6 +210,80 @@ const BY_NIGHT: [(f32, Mood); 5] = [
     (29.4, FIRST_LIGHT),
 ];
 
+/// Gradient stops for the wallpaper lighting pass. The sky and reflected
+/// water share the train scene's colour keys but use the photo exposure curve.
+pub struct PhotoLight {
+    pub sky: [u32; 4],
+    pub shade: [u32; 3],
+    pub horizon: u32,
+}
+pub fn photo_light(hour: f32, season: usize, gloom: f32, snow: f32, storm: f32) -> PhotoLight {
+    const KEYS: [(f32, Mood); 12] = [
+        (0., NIGHT),
+        (4., NIGHT),
+        (5.22, FIRST_LIGHT),
+        (5.95, DAWN),
+        (7.8, DAY),
+        (15.6, DAY),
+        (17.2, GOLD),
+        (18.15, SUNSET),
+        (19.1, DUSK),
+        (19.9, BLUE),
+        (21.2, NIGHT),
+        (24., NIGHT),
+    ];
+    let end = KEYS.partition_point(|(h, _)| *h <= hour).clamp(1, KEYS.len() - 1);
+    let (t0, a) = &KEYS[end - 1];
+    let (t1, b) = &KEYS[end];
+    let light = a.towards(b, ((hour - t0) / (t1 - t0)).clamp(0., 1.));
+    let grey = blend(
+        blend([0.64, 0.73, 0.84], [0.89, 0.98, 1.12], snow),
+        [0.72, 0.84, 1.24],
+        light.stars,
+    );
+    let cloud = |c: Color, weight: f32| {
+        let value = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+        let col = blend(c, grey.map(|v| v * value), gloom * mix(0.82, 1., snow));
+        blend(
+            col,
+            [col[0] * 0.42, col[1] * 0.5, col[2] * 0.64],
+            weight * storm * mix(1., 0.45, light.stars),
+        )
+    };
+    let shade: [Color; 3] = std::array::from_fn(|i| cloud(light.shade[i], 1. - 0.2 * i as f32));
+    let (high, low, amount) = [
+        (0xbfd0f2, 0xffe3ea, 0.2),
+        (0x58b8ff, 0xffffd8, 0.),
+        (0x1673c4, 0xfff0d8, 0.2),
+        (0x9fbbdc, 0xf2f3f8, 0.34),
+    ][season.min(3)];
+    let sky = [0., 0.32, 0.57, 0.77, 0.91, 1.];
+    let stops: [Color; 6] = std::array::from_fn(|i| {
+        let k = sky[i];
+        let ambient = blend(
+            light.sky[i].1,
+            blend(hex(high), hex(low), k),
+            amount * (1. - light.stars),
+        );
+        blend(cloud(ambient, 1. - k * 0.9), shade[1], gloom * mix(0.64, 0.2, k))
+    });
+    let reflection = blend(stops[1], stops[2], (0.37 - 0.32) / (0.57 - 0.32));
+    let water = blend(
+        reflection,
+        blend(cloud(light.deep, 0.75), cloud(light.near, 0.37), 0.7),
+        0.62,
+    );
+    let pack = |c: Color| {
+        c.into_iter()
+            .fold(0u32, |n, v| n << 8 | (v.clamp(0., 1.) * 255.).round() as u32)
+    };
+    PhotoLight {
+        sky: [stops[0], stops[2], stops[4], water].map(pack),
+        shade: shade.map(pack),
+        horizon: pack(blend(stops[5], hex(0xf3f1dc), storm * 0.42 * (1. - light.stars))),
+    }
+}
+
 impl Mood {
     pub fn at(air: &Air) -> Self {
         let hour = air.hour;

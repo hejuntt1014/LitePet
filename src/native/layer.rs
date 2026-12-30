@@ -195,48 +195,62 @@ impl Drop for Surface {
 }
 
 /// Alpha mask for desktop labels. Keep GDI allocation out of the per-frame path.
-pub(crate) fn text_mask(text: &str, size: u32, bold: bool, playful: bool) -> Option<RgbaImage> {
-    let height = size as i32;
+pub(crate) fn text_mask(
+    text: &str,
+    size: u32,
+    bold: bool,
+    face: litepet_desktop::Face,
+    limit: u32,
+) -> Option<RgbaImage> {
+    use litepet_desktop::Face;
+    let height = size as i32 * 2;
     let text = wide(text);
-    let surface = Surface::new((text.len() as i32 * height).clamp(64, 4096), height * 2).ok()?;
-    let stride = (text.len() as i32 * height).clamp(64, 4096);
+    let tile = matches!(face, Face::Tile);
+    let stride = (limit as i32 * 2)
+        .min(4096)
+        .min((text.len() as i32 * height).max(64));
+    let rows = if tile { 4 * height } else { 2 * height };
+    let surface = Surface::new(stride, rows).ok()?;
     let mut bounds = RECT {
         left: 0,
         top: 0,
         right: stride,
-        bottom: height * 2,
+        bottom: rows,
     };
+    fn register(data: &'static [u8]) -> bool {
+        let mut count = 0;
+        unsafe {
+            !AddFontMemResourceEx(
+                data.as_ptr().cast(),
+                data.len() as u32,
+                null_mut(),
+                &raw mut count,
+            )
+            .is_null()
+        }
+    }
     unsafe {
-        static REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let use_hand = playful
-            && *REGISTERED.get_or_init(|| {
-                static DATA: &[u8] = include_bytes!("../../assets/desktop/title.ttf");
-                let mut count = 0;
-                !AddFontMemResourceEx(
-                    DATA.as_ptr().cast(),
-                    DATA.len() as u32,
-                    null_mut(),
-                    &raw mut count,
-                )
-                .is_null()
-            });
-        let family = if use_hand {
-            "ZCOOL KuaiLe"
-        } else {
-            "Microsoft YaHei UI"
+        static TITLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        static NUMBER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let (family, weight) = match face {
+            Face::Title
+                if *TITLE.get_or_init(|| register(include_bytes!("../../assets/desktop/title.ttf"))) =>
+            {
+                ("ZCOOL KuaiLe", 400)
+            }
+            Face::Number
+                if *NUMBER.get_or_init(|| register(include_bytes!("../../assets/desktop/num.ttf"))) =>
+            {
+                ("Baloo 2", 800)
+            }
+            _ => ("Microsoft YaHei UI", if bold { 700 } else { 500 }),
         };
         let font = CreateFontW(
             -height,
             0,
             0,
             0,
-            if use_hand {
-                400
-            } else if bold {
-                700
-            } else {
-                500
-            },
+            weight,
             0,
             0,
             0,
@@ -253,11 +267,19 @@ pub(crate) fn text_mask(text: &str, size: u32, bold: bool, playful: bool) -> Opt
         let old = SelectObject(surface.dc, font);
         SetBkColor(surface.dc, 0);
         SetTextColor(surface.dc, 0xffffff);
-        std::ptr::write_bytes(surface.bits.cast::<u8>(), 0, (stride * height * 8) as usize);
-        let flags = DT_SINGLELINE | DT_NOPREFIX;
-        DrawTextW(surface.dc, text.as_ptr(), -1, &mut bounds, flags | DT_CALCRECT);
-        bounds.right = bounds.right.clamp(1, stride);
-        bounds.bottom = bounds.bottom.clamp(1, height * 2);
+        std::ptr::write_bytes(surface.bits.cast::<u8>(), 0, (stride * rows * 4) as usize);
+        let flags = if tile {
+            let mut metrics: TEXTMETRICW = std::mem::zeroed();
+            GetTextMetricsW(surface.dc, &mut metrics);
+            bounds.bottom = (metrics.tmHeight * 2).clamp(1, rows);
+            DT_WORDBREAK | DT_EDITCONTROL | DT_CENTER | DT_NOPREFIX
+        } else {
+            let flags = DT_SINGLELINE | DT_NOPREFIX;
+            DrawTextW(surface.dc, text.as_ptr(), -1, &mut bounds, flags | DT_CALCRECT);
+            bounds.right = bounds.right.clamp(1, stride);
+            bounds.bottom = bounds.bottom.clamp(1, rows);
+            flags
+        };
         DrawTextW(
             surface.dc,
             text.as_ptr(),
@@ -268,11 +290,16 @@ pub(crate) fn text_mask(text: &str, size: u32, bold: bool, playful: bool) -> Opt
         GdiFlush();
         SelectObject(surface.dc, old);
         DeleteObject(font);
-        let data = std::slice::from_raw_parts(surface.bits.cast::<u8>(), (stride * height * 8) as usize);
+        let data = std::slice::from_raw_parts(surface.bits.cast::<u8>(), (stride * rows * 4) as usize);
         Some(RgbaImage::from_fn(
-            bounds.right as u32,
-            bounds.bottom as u32,
-            |x, y| image::Rgba([255, 255, 255, data[((y * stride as u32 + x) * 4) as usize]]),
+            (bounds.right as u32).div_ceil(2),
+            (bounds.bottom as u32).div_ceil(2),
+            |x, y| {
+                let row = stride as usize * 4;
+                let i = 2 * (y as usize * row + x as usize * 4);
+                let a = data[i] as u16 + data[i + 4] as u16 + data[i + row] as u16 + data[i + row + 4] as u16;
+                image::Rgba([255, 255, 255, ((a + 2) / 4) as u8])
+            },
         ))
     }
 }

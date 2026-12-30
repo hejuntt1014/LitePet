@@ -79,6 +79,7 @@ impl DesktopScene {
         dt: f32,
         animated: bool,
         pointer: Option<(i32, i32)>,
+        dpi: f32,
     ) -> bool {
         let bounds = brush::rect(0., 0., viewport[0], viewport[1]);
         let pointer = pointer.map(|(x, y)| point(px(x as f32), px(y as f32)));
@@ -102,10 +103,14 @@ impl DesktopScene {
         if let Some((key, dest)) = self.uploaded {
             frame.sprite(key, dest, [0., 0., 1., 1.], [1.; 4], 0.);
         }
-        let mut canvas = Canvas::Gpu(frame, pointer);
         if self.system {
             return false;
         }
+        // Particle sizes, pointer forces and vignette distances are in logical pixels.
+        let bounds = brush::rect(0., 0., viewport[0] / dpi, viewport[1] / dpi);
+        frame.coordinates(viewport[0] / dpi, viewport[1] / dpi);
+        let pointer = pointer.map(|p| point(p.x / dpi, p.y / dpi));
+        let mut canvas = Canvas::Gpu(frame, pointer);
         if self.theme == Theme::Terminal {
             wash(
                 &mut canvas,
@@ -126,6 +131,7 @@ impl DesktopScene {
         self.particles
             .paint(self.theme, air, playback, bounds, dt, &mut canvas);
         art::edge_shade(&mut canvas, bounds, self.theme);
+        frame.coordinates(viewport[0], viewport[1]);
         false
     }
 }

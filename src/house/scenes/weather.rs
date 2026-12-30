@@ -24,7 +24,7 @@ pub(super) struct Air {
     fog: f32,
     storm: f32,
     hour: f32,
-    tint_time: bool,
+    exposure: f32,
     tint_season: bool,
 }
 
@@ -92,7 +92,12 @@ impl Air {
             fog,
             storm,
             hour,
-            tint_time: time != "scene",
+            exposure: match time {
+                "scene" => 0.,
+                "day" => 0.12,
+                _ if !(5.65..18.7).contains(&hour) => 0.40,
+                _ => 0.27,
+            },
             tint_season: season != "auto",
         }
     }
@@ -119,49 +124,50 @@ impl Air {
                 tint(color, 0.11),
             );
         }
-        if self.tint_time {
-            let (top, mid, bottom, strength) = lighting(self.hour);
-            wash(
-                window,
-                rect(x, y, w, h * 0.55),
-                180.,
-                tint(top, strength),
-                tint(mid, strength),
-            );
-            wash(
-                window,
-                rect(x, y + h * 0.55, w, h * 0.45),
-                180.,
-                tint(mid, strength),
-                tint(bottom, strength),
-            );
+        let pale = self.snow / (self.snow + self.rain + self.storm + 0.3 * self.cloud).max(0.001);
+        let light = litepet_scenery::photo_light(self.hour, self.season, self.gloom, pale, self.storm);
+        if self.exposure > 0. {
+            for (i, pair) in light.sky.windows(2).enumerate() {
+                wash(
+                    window,
+                    rect(x, y + h * i as f32 / 3., w, h / 3.),
+                    180.,
+                    tint(pair[0], self.exposure),
+                    tint(pair[1], self.exposure),
+                );
+            }
         }
-        let (shade, low) = if self.dark {
-            (0x14224f, 0x5a8bb8)
-        } else {
-            (0x415789, 0xc9dcf2)
-        };
         if self.gloom > 0.01 {
+            let [a, b, _] = light.shade;
+            let mid = tint(b, self.gloom * 0.22);
             wash(
                 window,
-                bounds,
+                rect(x, y, w, h * 0.5),
                 180.,
-                tint(shade, self.gloom * 0.42),
-                tint(low, self.gloom * 0.1),
+                tint(a, self.gloom * 0.42),
+                mid,
+            );
+            wash(
+                window,
+                rect(x, y + h * 0.5, w, h * 0.5),
+                180.,
+                mid,
+                tint(light.horizon, self.gloom * 0.1),
             );
         }
         if self.cloud > 0.09 {
+            let color = tint(light.shade[2], self.cloud * 0.18);
             for i in 0..4 {
                 let cx = x + (0.12 + i as f32 * 0.27) * w;
-                let cy = y + (0.08 + noise(i + 91) * 0.18) * h;
-                glow(
-                    window,
-                    cx,
-                    cy,
-                    h * 0.115,
-                    h * 0.185,
-                    tint(shade, self.cloud * 0.18),
-                );
+                let cy = y + (0.08 + noise(i * 5 + 2) * 0.18) * h;
+                if let Window::Gpu(frame, _) = window {
+                    frame.radial(
+                        [cx - w * 0.26, cy - h * 0.19, w * 0.52, h * 0.38],
+                        litepet_scenery::canvas::color(color),
+                    );
+                } else {
+                    glow(window, cx, cy, h * 0.115, h * 0.185, color);
+                }
             }
         }
         if self.fog > 0.025 {
@@ -204,6 +210,9 @@ impl Air {
         if animated && self.storm > 0.12 {
             self.lightning(window, bounds, t, f);
         }
+        if matches!(window, Window::Gpu(..)) {
+            self.seasonal(window, w, h, t, f);
+        }
         if self.rain <= 0.01 {
             return;
         }
@@ -216,7 +225,7 @@ impl Air {
             (0, 112., 0.73, 0.28, 1.01, 14.),
             (114, 72., 1.22, 0.47, 1.46, 28.),
         ] {
-            let n = (count * (0.4 + 0.6 * self.rain)).round() as usize;
+            let n = (count * (0.4 + 0.6 * self.rain)).ceil() as usize;
             for (i, line) in lines[..n].iter_mut().enumerate() {
                 let k = (seed + i as u32) * 5;
                 let u = (t * (speed + noise(k) * 0.43) + noise(k + 1)).fract();
@@ -226,12 +235,108 @@ impl Air {
                 let top = y + u * (h + 54. * f) - 44. * f;
                 *line = [(left, top), (left - length * lean, top + length)];
             }
-            strokes(
-                window,
-                lines[..n].iter().map(|line| line.as_slice()),
-                (width * f).max(0.52),
-                tint(color, alpha * self.rain * 0.73),
-            );
+            let size = (width * f).max(0.52);
+            let ink = tint(color, alpha * self.rain * 0.73);
+            if let Window::Gpu(frame, _) = window {
+                let col = litepet_scenery::canvas::color(ink);
+                for &[a, b] in &lines[..n] {
+                    frame.streak(a.into(), b.into(), size, col);
+                }
+            } else {
+                strokes(window, lines[..n].iter().map(|line| line.as_slice()), size, ink);
+            }
+        }
+    }
+
+    // Use the same stable point field for all windows, independent of the refresh rate.
+    fn seasonal(self, window: &mut Window, w: f32, h: f32, t: f32, f: f32) {
+        use super::shapes::{Shape, sprite};
+        use litepet_scenery::canvas::color;
+        if matches!(self.season, 0 | 2) {
+            let autumn = self.season == 2;
+            let count = if autumn { 20. } else { 29. } * (1. - 0.78 * self.rain) * (1. - self.snow);
+            let gust = 0.52 + 1.54 * self.wind;
+            let palette = if autumn {
+                [0xcc4225, 0xec7b2d, 0xffb32e, 0xe04d26]
+            } else {
+                [0xffb8d6, 0xffdae4, 0xff9fc0, 0xffe6ee]
+            };
+            for i in 0..count.ceil() as u32 {
+                let k = (i + 40) * 5;
+                let z = noise(k + 4);
+                let phase = t * (1.05 + noise(k) * 0.76) + noise(k + 1) * TAU;
+                let u = (t * (0.037 + noise(k + 3) * 0.045) * gust.sqrt() + noise(k + 1)).fract();
+                let x = (noise(k + 2) * (w + 58.) + phase.sin() * 13. - u * (130. + 108. * z) * gust)
+                    .rem_euclid(w + 58.)
+                    - 29.;
+                let y = u * (h + 54.) - 27.;
+                let size = if autumn { 14.4 } else { 9.8 } * f * (0.64 + 0.72 * z);
+                sprite(
+                    window,
+                    if autumn { Shape::Maple } else { Shape::Petal },
+                    x,
+                    y,
+                    size,
+                    phase * 0.74,
+                    0.24 + 0.76 * phase.cos().abs(),
+                    tint(palette[i as usize % 4], 0.686),
+                );
+            }
+        }
+        let Window::Gpu(frame, _) = window else {
+            return;
+        };
+        if self.season == 1 && self.gloom < 0.54 {
+            for i in 0..19 {
+                let k = (i + 20) * 5;
+                let pulse = (0.48 + 0.52 * (t * (1.18 + noise(k + 4)) + i as f32).sin()).max(0.);
+                let x = noise(k + 2) * w + (t * 0.29 + noise(k + 3) * 9.).sin() * 28. * f;
+                let y = h * (0.64 + noise(k + 1) * 0.25) + (t * 0.42 + i as f32).cos() * 14. * f;
+                let r = (0.94 + noise(k)) * f;
+                if self.dark {
+                    frame.radial(
+                        [x - 9. * f, y - 9. * f, 18. * f, 18. * f],
+                        color(tint(0xd6ff8a, pulse * 0.46)),
+                    );
+                }
+                frame.rect(
+                    [x - r, y - r, r * 2., r * 2.],
+                    color(tint(if self.dark { 0xedffb8 } else { 0xfffbcd }, pulse * 0.59)),
+                    r,
+                    0.,
+                    0.,
+                );
+            }
+        }
+        if self.season == 3 && self.snow < 0.01 && self.rain < 0.01 {
+            for i in 0..18 {
+                let k = (i + 55) * 5;
+                let alpha = (0.15 + 0.52 * (t * (0.64 + noise(k + 2)) + i as f32).sin().powi(4)) * 0.73;
+                let x = (noise(k) * w - t * (2. + self.wind * 6.)).rem_euclid(w);
+                let y = noise(k + 1) * h + 5. * (t * 0.49 + i as f32).sin();
+                let col = color(tint(if self.dark { 0xbff1ff } else { 0xfffef8 }, alpha));
+                frame.rect([x, y, (1.3 + noise(k + 3) * 2.) * f, 1.2 * f], col, 0., 0., 0.);
+                frame.rect([x + 1.2 * f, y - 0.85 * f, 0.85 * f, 3. * f], col, 0., 0., 0.);
+            }
+        }
+        if self.snow > 0.01 {
+            for i in 0..((0.36 + 0.64 * self.snow) * 190.) as u32 {
+                let k = i * 5;
+                let group = (i % 3) as f32;
+                let near = (group + noise(k)) / 3.;
+                let y = (t * (0.038 + 0.072 * near) + noise(k + 1)).fract() * (h + 16.) - 8.;
+                let blow = t * (7. + 63. * self.wind) * (0.34 + near);
+                let dx = (t * (0.67 + noise(k + 3)) + noise(k + 4) * 29.).sin() * (6. + 13. * near) * f;
+                let x = (noise(k + 2) * (w + 36.) + dx - blow).rem_euclid(w + 36.) - 18.;
+                let r = (f * (0.95 + 2.1 * near)).max(0.68);
+                frame.rect(
+                    [x - r, y - r, 2. * r, 2. * r],
+                    color(tint(0xf8fcff, (0.5 + 0.18 * group) * self.snow * 0.73)),
+                    r,
+                    0.,
+                    0.,
+                );
+            }
         }
     }
 
@@ -285,45 +390,6 @@ fn daylight(ordinal: u32, local: f32) -> f32 {
         }
     }
     24.
-}
-
-fn lighting(hour: f32) -> (u32, u32, u32, f32) {
-    let night = (0x060b2a, 0x203c7c, 0x2c5292, 0.40);
-    let morning = (0x5876c6, 0xd3c0e4, 0xffe2ba, 0.27);
-    let day = (0x1b63c4, 0x86c8f3, 0xeafaf6, 0.12);
-    let gold = (0x3a62bb, 0xd9a9c9, 0xffdba6, 0.24);
-    let sunset = (0x34479c, 0xd48ab6, 0xffc18a, 0.27);
-    let blue = (0x0b1242, 0x55479a, 0xe08c9a, 0.38);
-    let keys = [
-        (4., night),
-        (5.95, morning),
-        (7.8, day),
-        (15.6, day),
-        (17., gold),
-        (18.15, sunset),
-        (19.6, blue),
-        (21.2, night),
-    ];
-    for pair in keys.windows(2) {
-        let ((a, from), (b, to)) = (pair[0], pair[1]);
-        if hour <= b {
-            let u = ((hour - a) / (b - a)).clamp(0., 1.);
-            let mix = |v: u32, w: u32| {
-                let channel = |shift: u32| {
-                    let n = ((v >> shift) & 255) as f32;
-                    (n + (((w >> shift) & 255) as f32 - n) * u).round() as u32
-                };
-                (channel(16) << 16) | (channel(8) << 8) | channel(0)
-            };
-            return (
-                mix(from.0, to.0),
-                mix(from.1, to.1),
-                mix(from.2, to.2),
-                from.3 + (to.3 - from.3) * u,
-            );
-        }
-    }
-    night
 }
 
 pub(super) fn noise(n: u32) -> f32 {

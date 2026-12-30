@@ -3,6 +3,7 @@ mod ambience;
 pub mod canvas;
 mod paint;
 mod sea_train;
+pub use sea_train::{PhotoLight, photo_light};
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Context, Entity, Global, Pixels, StyleRefinement, Subscription,
