@@ -150,13 +150,6 @@ impl House {
             .border_t_1()
             .border_color(rule(p)),
         )
-        .child(self.wp_toggle(
-            "compatibility",
-            "兼容模式",
-            enabled(o, "compatibility"),
-            cx,
-            |this, v, cx| this.wp_edit(false, cx, |o| o["compatibility"] = json!(v)),
-        ))
     }
     fn wp_move_widget(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let Some(d) = self.wallpaper.widget_drag else {

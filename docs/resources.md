@@ -1,5 +1,20 @@
 # LitePet 资源占用
 
+## WebView2 与 wgpu
+
+同一份 LitePet 0.5.0 Release 测量程序，使用「海上电车」和标准画质，关闭主窗口、桌宠和联网天气。每组预热 15 秒，采样 40 秒，每 2 秒记录一次。点击场景名可查看原始记录。
+
+| 场景 | 进程 | FPS | 整机 CPU | 平均专用工作集 | 工作集峰值 | 平均专用提交量 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [WebView2 · 仅壁纸](measurements/compare-0.5.0-webview2-wallpaper.csv) | 7 | 21.38 | 1.374% | 121.6 MiB | 284.7 MiB | 371.2 MiB |
+| [wgpu · 仅壁纸](measurements/compare-0.5.0-wgpu-wallpaper.csv) | 1 | 23.98 | 0.044% | 262.9 MiB | 263.1 MiB | 295.6 MiB |
+| [WebView2 · 壁纸与收纳](measurements/compare-0.5.0-webview2-groups.csv) | 7 | 21.39 | 1.587% | 155.2 MiB | 356.7 MiB | 441.5 MiB |
+| [wgpu · 壁纸与收纳](measurements/compare-0.5.0-wgpu-groups.csv) | 1 | 24.00 | 0.146% | 289.9 MiB | 290.0 MiB | 322.7 MiB |
+
+- Windows 11，Intel Core Ultra 7 258V，8 个逻辑处理器，2880 × 1800、175% 缩放。标准画质下 WebView2 内部画布为 2428 × 1518，wgpu 为 2880 × 1800。两者目标都是 24 FPS。
+- 收纳用 25 个临时文件。每组只跑一轮，覆盖离屏绘制和进程树占用，未测真实文件操作、独立显存、GPU 利用率或整机功耗。
+- WebView2 两轮的专用工作集在采样中途都出现了明显下降，提交量仍较高。平均工作集会受采样时长和系统内存调度影响。
+
 ## 0.5.0 原生桌面
 
 在 Windows 11 上使用 2880 × 1800 的隔离桌面窗口，缩放 175%，海上电车、标准画质。Release 构建，预热 8 秒后采样 20 秒，每个场景各测一次。

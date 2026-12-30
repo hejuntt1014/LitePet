@@ -35,7 +35,7 @@ LitePet 把桌宠、动态壁纸和图标收纳放在了同一个 Windows 应用
 
 > 首次启动时，动态壁纸会跟随外观主题，在主屏幕播放。只想养宠物？点 **桌面壁纸 → 关闭壁纸**。关闭主窗口会收进托盘，选择 **退出 LitePet** 即可恢复原桌面。
 
-适用于 Windows 10 / 11 x64。动态壁纸和桌面收纳默认使用 wgpu。壁纸兼容模式和游戏气泡需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。主窗口使用 Rust + GPUI，桌宠使用 Win32。
+适用于 Windows 10 / 11 x64。动态壁纸和桌面收纳默认使用 WebView2，在「桌面壁纸 → 播放 → 渲染方式」可选 wgpu（实验性）。默认渲染和游戏气泡需要 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。主窗口使用 Rust + GPUI，桌宠使用 Win32。
 
 ## 动态壁纸 · 让电车开过桌面
 
@@ -49,7 +49,7 @@ LitePet 把桌宠、动态壁纸和图标收纳放在了同一个 Windows 应用
 
 ## 桌面组件
 
-[![冬夜主题的原生桌面、收纳格子和组件](docs/screenshots/desktop-winter.png)](docs/screenshots/components.png)
+[![冬夜主题的原生桌面、收纳格子和组件](docs/screenshots/desktop-winter.png)](docs/themes.md#桌面组件)
 
 打开 **桌面壁纸 → 组件**，可以按需放上天气、时钟、日历、专注、系统状态、音乐、便笺和宠物状态。在预览里拖动位置，独立调整大小与不透明度。想保留 Windows 背景，开启「关闭壁纸时保留组件和收纳」后关闭动态壁纸即可。[使用说明](docs/themes.md#桌面组件)
 

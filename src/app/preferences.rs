@@ -90,8 +90,8 @@ impl App {
             return Err(err);
         }
         let prefs = &self.vault.prefs.wallpaper;
-        if previous.compatibility != prefs.compatibility {
-            self.wallpaper.retry_native();
+        if previous.experimental_wgpu != prefs.experimental_wgpu {
+            self.wallpaper.reset_renderer();
         }
         let sync = previous.sync_weather != prefs.sync_weather;
         if previous.groups != prefs.groups || previous.widgets != prefs.widgets {

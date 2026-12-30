@@ -4,7 +4,7 @@
 
 ## 开始
 
-在 Windows 10 / 11 x64 上打开 `LitePet.exe`。宠物、全部初始动作、游戏、主题和高清模型随程序提供。无需安装 Hermes、网关、Python、Node.js 或本地大模型。主界面和桌宠均为原生窗口。桌面动态壁纸和收纳默认通过 wgpu 绘制。壁纸兼容模式和游戏气泡使用 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+在 Windows 10 / 11 x64 上打开 `LitePet.exe`。宠物、全部初始动作、游戏、主题和高清模型随程序提供。无需安装 Hermes、网关、Python、Node.js 或本地大模型。主界面和桌宠均为原生窗口。「桌面壁纸 → 播放 → 渲染方式」提供可选的 wgpu 实验模式。壁纸与收纳的默认渲染方式和独立游戏气泡使用 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
 手动启动会打开主界面。首次运行时小可酱已在宠物列表里，桌面显示默认关闭。在「桌面宠物 → 陪伴」打开「在本机显示宠物」即可。以后启动会沿用上次的选择。
 

@@ -60,7 +60,9 @@ pub struct Options {
     pub pause_covered: bool,
     pub pause_battery: bool,
     pub pause_busy: bool,
-    pub compatibility: bool,
+    // Older profiles persisted compatibility=false even when the user never selected a renderer.
+    // Only an explicit opt-in can activate the experimental backend.
+    pub experimental_wgpu: bool,
     pub widgets: litepet_desktop::widgets::Layout,
     pub organizer: bool,
     pub groups: crate::desk::style::Settings,
@@ -79,7 +81,7 @@ impl Default for Options {
             pause_covered: true,
             pause_battery: true,
             pause_busy: true,
-            compatibility: false,
+            experimental_wgpu: false,
             widgets: Default::default(),
             organizer: false,
             groups: Default::default(),
@@ -186,14 +188,14 @@ struct DesktopScenes {
     organizer: bool,
     season: String,
     climate_version: Option<u64>,
-    compatibility: bool,
+    experimental_wgpu: bool,
 }
 impl DesktopScenes {
-    fn start(home: &Path, opts: &Options, folder: Option<&Path>, compatible: bool) -> Result<Self> {
+    fn start(home: &Path, opts: &Options, folder: Option<&Path>, force_webview: bool) -> Result<Self> {
         let host = Host::find()?;
         let displays = desktop::displays(opts.coverage());
         ensure!(!displays.is_empty(), "未找到可用的显示器");
-        let device = if !compatible {
+        let device = if opts.experimental_wgpu && !force_webview {
             match litepet_desktop::Device::new() {
                 Ok(device) => Some(device),
                 Err(e) => {
@@ -227,7 +229,7 @@ impl DesktopScenes {
             organizer: opts.organizer,
             season: String::new(),
             climate_version: None,
-            compatibility: opts.compatibility,
+            experimental_wgpu: opts.experimental_wgpu,
         })
     }
     fn live(&self) -> bool {
@@ -329,7 +331,7 @@ pub struct Wallpaper {
     load: load::Load,
     last_status: Option<Status>,
     failures: u8,
-    compatible: bool,
+    force_webview: bool,
     pub(crate) widgets: widgets::Sources,
 }
 impl Wallpaper {
@@ -422,8 +424,8 @@ impl Wallpaper {
             self.refresh()
         }
     }
-    pub fn retry_native(&mut self) {
-        self.compatible = false;
+    pub fn reset_renderer(&mut self) {
+        self.force_webview = false;
         self.scenes = None;
         self.refresh();
     }
@@ -481,7 +483,7 @@ impl Wallpaper {
             fallback: self
                 .scenes
                 .as_ref()
-                .is_some_and(|r| !r.compatibility && r.layers.iter().any(|s| s.gpu.is_none())),
+                .is_some_and(|r| r.experimental_wgpu && r.layers.iter().any(|s| s.gpu.is_none())),
         }
     }
     pub fn update(&mut self, home: &Path, opts: &Options, main: &str, t: Instant) -> bool {
@@ -509,8 +511,8 @@ impl Wallpaper {
                 .as_ref()
                 .is_some_and(|s| s.layers.iter().any(|l| l.gpu.is_some()))
             {
-                self.compatible = true;
-                eprintln!("切换壁纸兼容模式: {e:#}");
+                self.force_webview = true;
+                eprintln!("壁纸回退到 WebView2: {e:#}");
             }
             self.scenes = None;
             self.error = Some(e.to_string());
@@ -537,7 +539,7 @@ impl Wallpaper {
             .checked
             .is_none_or(|last| t.duration_since(last) >= Duration::from_millis(800));
         if let Some(r) = &mut self.scenes
-            && (r.compatibility != opts.compatibility
+            && (r.experimental_wgpu != opts.experimental_wgpu
                 || r.target != opts.coverage()
                 || r.organizer != opts.organizer
                 || (check && !r.verify(opts)?))
@@ -550,7 +552,7 @@ impl Wallpaper {
                 home,
                 opts,
                 self.folder.as_deref(),
-                self.compatible || opts.compatibility,
+                self.force_webview,
             )?);
             self.error = None;
             self.retry_at = None;

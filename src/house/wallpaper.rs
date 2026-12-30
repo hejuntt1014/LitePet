@@ -173,7 +173,7 @@ fn status(info: &Value, on: bool) -> String {
             _ => "已暂停",
         }
         .to_string(),
-        "playing" if info["fallback"] == true => "兼容模式".into(),
+        "playing" if info["fallback"] == true => "正在播放 · 已回退至 WebView2".into(),
         "playing" if info["paused"].as_u64().unwrap_or(0) > 0 => "部分屏幕已暂停".into(),
         "playing" if info["screens"].as_u64().unwrap_or(0) > 1 => {
             format!("正在 {} 个屏幕上播放", info["screens"])
@@ -545,22 +545,27 @@ impl House {
         );
         let preset = text_at(o, "quality", "standard");
         let compact = Columns::new(self.content_width(window)).narrow;
+        let renderer = self.select(
+            "wallpaper.renderer",
+            if enabled(o, "experimental_wgpu") {
+                "wgpu"
+            } else {
+                "webview2"
+            },
+            choices(&[("webview2", "WebView2"), ("wgpu", "wgpu（实验性）")]),
+            window,
+            cx,
+            |this, choice, _, cx| {
+                this.wp_edit(false, cx, |o| o["experimental_wgpu"] = json!(choice == "wgpu"));
+            },
+        );
         let follow = enabled(o, "follow");
-        let mut rows = col().justify_between().h(px(BODY));
-        let toggle_row = |caption: &'static str,
-                          desc: &'static str,
-                          id: &'static str,
-                          value: bool,
-                          cx: &mut Context<House>| {
-            let title = col()
-                .flex_1()
-                .child(label(caption))
-                .when(!desc.is_empty() && !compact, |d| {
-                    d.child(hint(p, desc).text_size(px(11.)).line_height(px(16.)).truncate())
-                });
+        let mut rows = col().gap_0().justify_between().h(px(BODY));
+        let toggle_row = |caption: &'static str, id: &'static str, value: bool, cx: &mut Context<House>| {
+            let title = label(caption).flex_1();
             row()
                 .w_full()
-                .min_h(px(if desc.is_empty() || compact { 34. } else { 53. }))
+                .min_h(px(34.))
                 .justify_between()
                 .child(title)
                 .child(
@@ -605,13 +610,7 @@ impl House {
             _ => "最高 24 帧，适合日常使用",
         };
         rows = rows
-            .child(toggle_row(
-                "跟随外观主题",
-                "切换应用主题时同步桌面图案",
-                "follow",
-                follow,
-                cx,
-            ))
+            .child(toggle_row("跟随外观主题", "follow", follow, cx))
             .child(sep(p).bg(rule(p)))
             .child(
                 row()
@@ -629,6 +628,15 @@ impl House {
             )
             .child(sep(p).bg(rule(p)))
             .child(
+                row()
+                    .w_full()
+                    .min_h(px(44.))
+                    .justify_between()
+                    .child(label("渲染方式"))
+                    .child(div().w(px(139.)).child(renderer)),
+            )
+            .child(sep(p).bg(rule(p)))
+            .child(
                 col()
                     .justify_center()
                     .min_h(px(62.))
@@ -642,15 +650,15 @@ impl House {
                     )
                     .child(hint(p, detail).text_size(px(11.)).line_height(px(16.))),
             );
-        for (key, caption, desc) in [
-            ("interactive", "鼠标互动", "指针在桌面上移动时，场景会有回应"),
-            ("pause_covered", "窗口铺满屏幕时暂停", ""),
-            ("pause_battery", "使用电池时暂停", ""),
-            ("pause_busy", "打开文件或电脑繁忙时暂停", ""),
+        for (key, caption) in [
+            ("interactive", "鼠标互动"),
+            ("pause_covered", "窗口铺满屏幕时暂停"),
+            ("pause_battery", "使用电池时暂停"),
+            ("pause_busy", "打开文件或电脑繁忙时暂停"),
         ] {
             rows = rows
                 .child(sep(p).bg(rule(p)))
-                .child(toggle_row(caption, desc, key, enabled(o, key), cx));
+                .child(toggle_row(caption, key, enabled(o, key), cx));
         }
         rows
     }
