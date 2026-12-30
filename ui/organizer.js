@@ -977,6 +977,12 @@
       const cancel = button('取消', null, () => finish(false));
       const approve = button(action, null, () => finish(true), 'od-btn od-danger');
       dialog = { shade, cancel, finish };
+      // Windows above the desktop can hide the prompt, so pressing anywhere else dismisses it.
+      shade.addEventListener('pointerdown', (e) => {
+        if (e.target !== shade) return;
+        e.stopPropagation();
+        finish(false);
+      });
       const buttons = div('od-actions');
       buttons.append(cancel, approve);
       panel.setAttribute('role', 'alertdialog');
@@ -1347,7 +1353,8 @@
             ask('into', { paths, to: to.path, effect: where.copy && !to.bin ? 'copy' : 'move' });
           }
         };
-        if (to.bin) confirm('将选中的 ' + paths.length + ' 项移到回收站？', '移到回收站', put);
+        // The app asks in a system window in front of everything. A prompt drawn here can be covered.
+        if (to.bin) put(true);
         else if (paths.length > 1) {
           const op = where.copy ? '复制' : '移动';
           confirm('将选中的 ' + paths.length + ' 项' + op + '到“' + labelOf(to) + '”？', op, put);
@@ -1835,15 +1842,7 @@
       if (k === 'Delete')
         return run(() => {
           if (e.repeat || !mutable.length) return;
-          const remove = () => {
-            const active = chosen();
-            if (mutable.every((id) => active.includes(id))) ask('delete', { paths: mutable });
-          };
-          if (mutable.length > 1)
-            confirm('将所选的 ' + mutable.length + ' 项移到回收站？', '移到回收站', (ok) => {
-              if (ok) remove();
-            });
-          else remove();
+          ask('delete', { paths: mutable });
         });
       if (!e.ctrlKey && !e.altKey && !e.metaKey && k.length === 1 && k.trim()) return run(() => search(k));
     }

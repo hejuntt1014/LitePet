@@ -8,7 +8,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows_sys::Win32::{
     Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW},
     UI::WindowsAndMessaging::{
-        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO, MessageBoxW,
+        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
     },
 };
 
@@ -165,7 +165,7 @@ pub(in crate::desk) fn recycle(owner: HWND, paths: &[PathBuf]) -> Result<()> {
             owner,
             wide(confirmation(paths)).as_ptr(),
             wide("移到回收站").as_ptr(),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST,
         )
     };
     ensure!(approved != 0, "无法打开回收确认窗口");

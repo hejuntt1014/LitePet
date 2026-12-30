@@ -193,7 +193,7 @@ impl Grid {
                 self.hwnd,
                 crate::native::wide(tip).as_ptr(),
                 windows_sys::core::w!("LitePet"),
-                MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
+                MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST,
             ) == IDYES
         }
     }
