@@ -729,7 +729,11 @@ async function run() {
     await receive({ dragOutside: true });
     await page.mouse.up();
     assert.deepEqual((await last('drag')).paths, [oid(4)]);
+    // Crossing a window over the desktop hands the drag to the Shell. Coming back still files the icon.
+    await drop('returned', pile);
+    assert.deepEqual(await last('drop'), { do: 'drop', token: 'returned', cancel: true });
     await receive({ dragEnd: 1 });
+    assert((await saved()).boxes[0].items.includes(oid(4)));
     await page.mouse.move(area.x + 178, area.y + 5);
     await page.mouse.down();
     await page.mouse.move(area.x + 94, area.y + 200, { steps: 6 });

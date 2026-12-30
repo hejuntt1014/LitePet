@@ -199,7 +199,20 @@ impl Board {
             match event {
                 Message::Drag(e) => messages.extend(self.drag_event(e, now)),
                 Message::Command(cmd) => match self.command(view, window, &cmd, now) {
-                    Ok(ms) => messages.extend(ms),
+                    Ok(ms) => {
+                        // The Shell drag loop blocks until release, so a drop back onto
+                        // the desktop is already queued. Report it before the drag ends.
+                        if cmd["do"] == "drag" {
+                            let queue = std::mem::take(&mut *self.inbox.0.borrow_mut());
+                            for event in queue {
+                                match event {
+                                    Message::Drag(e) => messages.extend(self.drag_event(e, now)),
+                                    other => self.inbox.0.borrow_mut().push_back(other),
+                                }
+                            }
+                        }
+                        messages.extend(ms)
+                    }
                     Err(e) if !self.visible || cmd["do"] == "failed" => return Err(e),
                     Err(e) => messages.push(json!({"toast":e.to_string()})),
                 },
