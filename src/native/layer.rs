@@ -51,7 +51,7 @@ impl Layer {
     }
     fn show(&mut self) {
         if !self.visible {
-            #[cfg(any(test,debug_assertions))]
+            #[cfg(any(test, debug_assertions))]
             if crate::wallpaper::fixture::active() {
                 let mut r = RECT::default();
                 assert!(
@@ -69,7 +69,7 @@ impl Layer {
         }
     }
     pub fn position(&mut self, x: i32, y: i32) {
-        #[cfg(any(test,debug_assertions))]
+        #[cfg(any(test, debug_assertions))]
         let x = crate::wallpaper::fixture::sprite_x(x);
         if self.xy != Some((x, y)) {
             unsafe {
@@ -114,7 +114,7 @@ impl Layer {
             SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
-        #[cfg(any(test,debug_assertions))]
+        #[cfg(any(test, debug_assertions))]
         let x = crate::wallpaper::fixture::sprite_x(x);
         let ok = unsafe {
             UpdateLayeredWindow(
@@ -191,6 +191,89 @@ impl Drop for Surface {
             DeleteObject(self.bitmap);
             DeleteDC(self.dc);
         }
+    }
+}
+
+/// Alpha mask for desktop labels. Keep GDI allocation out of the per-frame path.
+pub(crate) fn text_mask(text: &str, size: u32, bold: bool, playful: bool) -> Option<RgbaImage> {
+    let height = size as i32;
+    let text = wide(text);
+    let surface = Surface::new((text.len() as i32 * height).clamp(64, 4096), height * 2).ok()?;
+    let stride = (text.len() as i32 * height).clamp(64, 4096);
+    let mut bounds = RECT {
+        left: 0,
+        top: 0,
+        right: stride,
+        bottom: height * 2,
+    };
+    unsafe {
+        static REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let use_hand = playful
+            && *REGISTERED.get_or_init(|| {
+                static DATA: &[u8] = include_bytes!("../../assets/desktop/title.ttf");
+                let mut count = 0;
+                !AddFontMemResourceEx(
+                    DATA.as_ptr().cast(),
+                    DATA.len() as u32,
+                    null_mut(),
+                    &raw mut count,
+                )
+                .is_null()
+            });
+        let family = if use_hand {
+            "ZCOOL KuaiLe"
+        } else {
+            "Microsoft YaHei UI"
+        };
+        let font = CreateFontW(
+            -height,
+            0,
+            0,
+            0,
+            if use_hand {
+                400
+            } else if bold {
+                700
+            } else {
+                500
+            },
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as _,
+            0,
+            0,
+            ANTIALIASED_QUALITY as _,
+            0,
+            wide(family).as_ptr(),
+        );
+        if font.is_null() {
+            return None;
+        }
+        let old = SelectObject(surface.dc, font);
+        SetBkColor(surface.dc, 0);
+        SetTextColor(surface.dc, 0xffffff);
+        std::ptr::write_bytes(surface.bits.cast::<u8>(), 0, (stride * height * 8) as usize);
+        let flags = DT_SINGLELINE | DT_NOPREFIX;
+        DrawTextW(surface.dc, text.as_ptr(), -1, &mut bounds, flags | DT_CALCRECT);
+        bounds.right = bounds.right.clamp(1, stride);
+        bounds.bottom = bounds.bottom.clamp(1, height * 2);
+        DrawTextW(
+            surface.dc,
+            text.as_ptr(),
+            -1,
+            &mut bounds,
+            flags | DT_END_ELLIPSIS,
+        );
+        GdiFlush();
+        SelectObject(surface.dc, old);
+        DeleteObject(font);
+        let data = std::slice::from_raw_parts(surface.bits.cast::<u8>(), (stride * height * 8) as usize);
+        Some(RgbaImage::from_fn(
+            bounds.right as u32,
+            bounds.bottom as u32,
+            |x, y| image::Rgba([255, 255, 255, data[((y * stride as u32 + x) * 4) as usize]]),
+        ))
     }
 }
 

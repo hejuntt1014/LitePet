@@ -2,8 +2,9 @@
 
 use std::f32::consts::{PI, TAU};
 
+use crate::canvas::{fill, linear_gradient};
 use crate::paint::Painter;
-use gpui::{Hsla, fill, linear_color_stop, linear_gradient, px};
+use gpui::{Hsla, linear_color_stop, px};
 
 use super::{
     Place, Point, Sim,

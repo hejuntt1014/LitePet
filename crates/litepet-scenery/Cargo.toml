@@ -8,6 +8,7 @@ description = "Native GPUI tram scenes for LitePet"
 publish = false
 
 [dependencies]
+litepet-desktop = { path = "../litepet-desktop" }
 gpui = { package = "gpui-pre", version = "=0.3.12" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["webp", "jpeg"] }

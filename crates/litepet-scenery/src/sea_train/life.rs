@@ -187,7 +187,7 @@ pub(super) fn puff(window: &mut Painter, set: &Set, at: Point, s: f32, guise: Gu
         match face {
             Face::Smile if !blink => {
                 window.paint_quad(
-                    gpui::fill(rect(ex - 0.05 * s, cy - 0.09 * s, 0.1 * s, 0.15 * s), ink)
+                    crate::canvas::fill(rect(ex - 0.05 * s, cy - 0.09 * s, 0.1 * s, 0.15 * s), ink)
                         .corner_radii(gpui::px(0.05 * s)),
                 );
                 disc(window, ex + 0.015 * s, cy - 0.05 * s, 0.018 * s, gpui::white());
@@ -244,7 +244,7 @@ fn dress(window: &mut Painter, wear: Wear, (x, y): Point, s: f32) {
     let p = |a: f32, b: f32| (x + a * s, y + b * s);
     let bar = |window: &mut Painter, a: f32, b: f32, w: f32, h: f32, c: u32| {
         window.paint_quad(
-            gpui::fill(rect(x + a * s, y + b * s, w * s, h * s), rgba(hex(c), 1.))
+            crate::canvas::fill(rect(x + a * s, y + b * s, w * s, h * s), rgba(hex(c), 1.))
                 .corner_radii(gpui::px(h.min(w) * s / 2.)),
         );
     };

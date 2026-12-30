@@ -49,7 +49,7 @@ impl App {
                     self.pet.soul.senses.timer.is_some(),
                     self.vault.prefs.wallpaper.enabled,
                     self.wallpaper.manual(),
-                    self.vault.prefs.wallpaper.enabled && self.vault.prefs.wallpaper.organizer,
+                    self.vault.prefs.wallpaper.running() && self.vault.prefs.wallpaper.organizer,
                 );
                 match action {
                     1 => self.open_page("home")?,
@@ -78,7 +78,7 @@ impl App {
                         self.changed = true;
                     }
                     19 | 20 => self.toggle_wallpaper(action == 19)?,
-                    21 if self.vault.prefs.wallpaper.enabled && self.vault.prefs.wallpaper.organizer => {
+                    21 if self.vault.prefs.wallpaper.running() && self.vault.prefs.wallpaper.organizer => {
                         self.desk_request(crate::wallpaper::Request::Disable)?
                     }
                     21 | 22 => {

@@ -8,7 +8,12 @@ use wry::WebViewExtWindows;
 
 fn process_roles(surface: &Surface) -> Result<Value> {
     let mut names = json!({});
-    let env: ICoreWebView2Environment8 = surface.view.environment().cast()?;
+    let env: ICoreWebView2Environment8 = surface
+        .view
+        .as_ref()
+        .context("WebView2 metrics require compatibility mode")?
+        .environment()
+        .cast()?;
     unsafe {
         let list = env.GetProcessInfos()?;
         let mut count = 0;
@@ -71,13 +76,25 @@ impl Wallpaper {
         ensure!(panel.minimized(), "main window did not minimize");
         let surface = &mut self.scenes.as_mut().context("no wallpaper")?.layers[0];
         surface.set_pause(Pause::Covered)?;
-        let before = evaluate(&surface.view, "LiteWallpaper.frames")?;
+        let before = evaluate(
+            surface
+                .view
+                .as_ref()
+                .context("WebView2 metrics require compatibility mode")?,
+            "LiteWallpaper.frames",
+        )?;
         let wait = Instant::now();
         while wait.elapsed() < Duration::from_millis(275) {
             ensure!(native::process());
         }
         ensure!(
-            evaluate(&surface.view, "LiteWallpaper.frames")? == before,
+            evaluate(
+                surface
+                    .view
+                    .as_ref()
+                    .context("WebView2 metrics require compatibility mode")?,
+                "LiteWallpaper.frames"
+            )? == before,
             "covered animation still running"
         );
         unsafe {
@@ -86,7 +103,14 @@ impl Wallpaper {
         ensure!(!panel.minimized(), "main window did not restore");
         surface.set_pause(Pause::No)?;
         let wait = Instant::now();
-        while evaluate(&surface.view, "LiteWallpaper.frames")? == before {
+        while evaluate(
+            surface
+                .view
+                .as_ref()
+                .context("WebView2 metrics require compatibility mode")?,
+            "LiteWallpaper.frames",
+        )? == before
+        {
             ensure!(
                 wait.elapsed() < Duration::from_secs(4) && native::process(),
                 "wallpaper failed to resume"
@@ -99,8 +123,18 @@ impl Wallpaper {
         let Some(surface) = self.scenes.as_ref().and_then(|s| s.layers.first()) else {
             return Ok(Value::Null);
         };
+        if let Some(gpu) = &surface.gpu {
+            let area = surface.display.bounds;
+            return Ok(
+                json!({"renderer":"wgpu","theme":gpu.id,"pixels":[area.width,area.height],"frames":gpu.frames,
+                "time":surface.start.elapsed().as_secs_f64()*1000.,"roles":{},"items":gpu.board.as_ref().map_or(0,|b|b.item_count()),"scrollbars":false}),
+            );
+        }
         let mut data = evaluate(
-            &surface.view,
+            surface
+                .view
+                .as_ref()
+                .context("WebView2 metrics require compatibility mode")?,
             r#"(()=>{
             const canvas=document.querySelector('#wallpaper canvas');
             const items=document.querySelectorAll('#desk .od-item').length;
@@ -111,7 +145,12 @@ impl Wallpaper {
         })()"#,
         )?;
         data["roles"] = process_roles(surface)?;
-        let (pid, profile) = runtime(&surface.view)?;
+        let (pid, profile) = runtime(
+            surface
+                .view
+                .as_ref()
+                .context("WebView2 metrics require compatibility mode")?,
+        )?;
         data["browser"] = json!(pid);
         data["profile"] = json!(profile);
         Ok(data)

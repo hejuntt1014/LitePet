@@ -2,10 +2,11 @@
 //! square, centered, rasterized once as alpha masks by GPUI's sprite atlas
 //! and then tinted, turned and squashed per mote at paint time.
 
+use litepet_scenery::canvas::Canvas as Window;
 use std::{f32::consts::TAU, sync::OnceLock};
 
 use super::brush::Bounds;
-use gpui::{App, Hsla, SharedString, TransformationMatrix, Window, point, px, radians, size};
+use gpui::{Hsla, SharedString, TransformationMatrix, point, px, radians, size};
 
 /// The side of the square every shape is drawn on.
 pub(super) const BOX: f32 = 48.;
@@ -199,7 +200,7 @@ fn star() -> String {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn sprite(
     window: &mut Window,
-    cx: &App,
+
     shape: Shape,
     x: f32,
     y: f32,
@@ -215,6 +216,28 @@ pub(super) fn sprite(
     let base = if extent <= BOX * 0.45 { BOX / 2. } else { BOX };
     let scale = extent / base;
     let sf = window.scale_factor();
+    let Window::Ui(window, cx) = window else {
+        if let Window::Gpu(f, _) = window {
+            let key = (1u64 << 50) + shape as u64;
+            if !f.cached(key) {
+                if let Some(mut mask) = super::gpu::svg(shape.source().1, 2.) {
+                    for p in mask.pixels_mut() {
+                        p.0[..3].fill(255)
+                    }
+                    f.upload(key, mask.width(), mask.height(), &mask)
+                }
+            }
+            let w = extent * squash;
+            f.sprite(
+                key,
+                [x - w / 2., y - extent / 2., w, extent],
+                [0., 0., 1., 1.],
+                litepet_scenery::canvas::color(color),
+                angle,
+            );
+        }
+        return;
+    };
     // GPUI snaps the sprite's box to whole device pixels; the fraction moves
     // in the transformation instead, so slow motes glide rather than step.
     let left = ((x - base / 2.) * sf).round() / sf;

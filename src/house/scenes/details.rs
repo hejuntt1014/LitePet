@@ -1,13 +1,16 @@
 //! Lite's illustration-specific light and movement, painted in the local
 //! coordinate system of a window or a scrolled wallpaper preview.
 use super::{
-    Bounds, Window,
+    Bounds,
     art::geometry,
     brush::{disc, glow, rect, shape, stroke},
-    tint, wash,
+    gpu::wash,
+    tint,
     weather::noise,
 };
-use gpui::{hsla, linear_color_stop, linear_gradient};
+use gpui::{hsla, linear_color_stop};
+use litepet_scenery::canvas::Canvas as Window;
+use litepet_scenery::canvas::linear_gradient;
 use std::f32::consts::TAU;
 type Point = (f32, f32);
 const PAPER: u32 = 0xfffefa;

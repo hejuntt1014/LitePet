@@ -14,16 +14,16 @@ pub enum Material {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Style {
-    material: Material,
-    tint: String,
-    transparency: u8,
-    blur: f64,
-    bend: u8,
-    radius: u8,
-    icon: u8,
-    text: u8,
-    playful: bool,
-    count: bool,
+    pub(crate) material: Material,
+    pub(crate) tint: String,
+    pub(crate) transparency: u8,
+    pub(crate) blur: f64,
+    pub(crate) bend: u8,
+    pub(crate) radius: u8,
+    pub(crate) icon: u8,
+    pub(crate) text: u8,
+    pub(crate) playful: bool,
+    pub(crate) count: bool,
 }
 
 impl Default for Style {
@@ -69,12 +69,12 @@ impl Style {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
-    style: Style,
-    width: u16,
-    height: u16,
-    snap: bool,
-    align_icons: bool,
-    fill: bool,
+    pub(crate) style: Style,
+    pub(crate) width: u16,
+    pub(crate) height: u16,
+    pub(crate) snap: bool,
+    pub(crate) align_icons: bool,
+    pub(crate) fill: bool,
 }
 
 impl Default for Settings {

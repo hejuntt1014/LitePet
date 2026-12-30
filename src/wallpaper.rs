@@ -8,7 +8,10 @@ mod desktop;
 mod document;
 #[cfg(any(test, debug_assertions))]
 pub(crate) mod fixture;
+mod gpu;
+mod organizer;
 mod scene;
+pub(crate) mod widgets;
 use crate::themes;
 use anyhow::{Result, ensure};
 use desktop::{Display, Host};
@@ -57,6 +60,8 @@ pub struct Options {
     pub pause_covered: bool,
     pub pause_battery: bool,
     pub pause_busy: bool,
+    pub compatibility: bool,
+    pub widgets: litepet_desktop::widgets::Layout,
     pub organizer: bool,
     pub groups: crate::desk::style::Settings,
     pub sync_weather: bool,
@@ -74,6 +79,8 @@ impl Default for Options {
             pause_covered: true,
             pause_battery: true,
             pause_busy: true,
+            compatibility: false,
+            widgets: Default::default(),
             organizer: false,
             groups: Default::default(),
             sync_weather: true,
@@ -82,13 +89,22 @@ impl Default for Options {
     }
 }
 impl Options {
+    pub(crate) fn running(&self) -> bool {
+        self.enabled
+            || (self.widgets.keep
+                && (self.organizer
+                    || self.weather.show_widget()
+                    || self.widgets.items[1..].iter().any(|item| item.show)))
+    }
     pub fn active_theme<'a>(&'a self, main: &'a str) -> &'a str {
         if self.follow { main } else { &self.theme }
     }
     // A surface above Explorer must not cover a second monitor without
     // offering icon controls there. Preserve the span preference for exit.
     fn coverage(&self) -> Target {
-        if self.organizer && self.target == Target::Span {
+        if !self.enabled {
+            Target::Primary
+        } else if self.organizer && self.target == Target::Span {
             Target::All
         } else {
             self.target
@@ -96,6 +112,7 @@ impl Options {
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(themes::valid(&self.theme), "请先选择一个壁纸主题");
+        ensure!(self.widgets.valid(), "桌面组件设置超出范围");
         self.groups.validate()?;
         self.weather.validate()
     }
@@ -111,6 +128,39 @@ enum Pause {
     Battery,
     Busy,
     Inactive,
+}
+pub(crate) fn system_background() -> image::RgbImage {
+    let image = dirs::config_dir().and_then(|root| {
+        let path = root.join("Microsoft/Windows/Themes/TranscodedWallpaper");
+        let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(16384);
+        limits.max_image_height = Some(16384);
+        let mut reader = reader;
+        reader.limits(limits);
+        Some(reader.decode().ok()?.into_rgb8())
+    });
+    image.unwrap_or_else(|| {
+        use windows_sys::Win32::Graphics::Gdi::{COLOR_DESKTOP, GetSysColor};
+        let c = unsafe { GetSysColor(COLOR_DESKTOP) };
+        image::RgbImage::from_pixel(2, 2, image::Rgb([c as u8, (c >> 8) as u8, (c >> 16) as u8]))
+    })
+}
+fn background_assets(id: &str, season: &str) -> Value {
+    if id != "system" {
+        return themes::for_season(id, season);
+    }
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut bytes = Vec::new();
+    let mut card = themes::palette("default");
+    card["id"] = json!("system");
+    if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 96)
+        .encode_image(&system_background())
+        .is_ok()
+    {
+        card["image"] = json!(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)));
+    }
+    card
 }
 fn pause_reason(options: &Options, manual: bool, battery: bool, covered: bool, busy: bool) -> Pause {
     if manual {
@@ -136,15 +186,36 @@ struct DesktopScenes {
     organizer: bool,
     season: String,
     climate_version: Option<u64>,
+    compatibility: bool,
 }
 impl DesktopScenes {
-    fn start(home: &Path, opts: &Options, folder: Option<&Path>) -> Result<Self> {
+    fn start(home: &Path, opts: &Options, folder: Option<&Path>, compatible: bool) -> Result<Self> {
         let host = Host::find()?;
         let displays = desktop::displays(opts.coverage());
         ensure!(!displays.is_empty(), "未找到可用的显示器");
+        let device = if !compatible {
+            match litepet_desktop::Device::new() {
+                Ok(device) => Some(device),
+                Err(e) => {
+                    eprintln!("wgpu: {e}");
+                    None
+                }
+            }
+        } else {
+            None
+        };
         let layers = displays
             .iter()
-            .map(|&d| Surface::open(home, host, d, opts.organizer && d.primary, folder))
+            .map(|&d| {
+                Surface::open_with(
+                    home,
+                    host,
+                    d,
+                    opts.organizer && d.primary,
+                    folder,
+                    device.as_ref(),
+                )
+            })
             .collect::<Result<_>>()?;
         Ok(Self {
             host,
@@ -156,6 +227,7 @@ impl DesktopScenes {
             organizer: opts.organizer,
             season: String::new(),
             climate_version: None,
+            compatibility: opts.compatibility,
         })
     }
     fn live(&self) -> bool {
@@ -180,7 +252,8 @@ impl DesktopScenes {
         let season = climate["atmosphere"]["season"].as_str().unwrap_or("auto");
         let reload =
             self.theme != id || (matches!(id, "sea-train" | "sea-train-night") && self.season != season);
-        let assets = reload.then(|| themes::for_season(id, season));
+        let assets =
+            (reload && self.layers.iter().any(|l| l.gpu.is_none())).then(|| background_assets(id, season));
         for layer in &mut self.layers {
             if changed || reload {
                 layer.set_climate(climate);
@@ -239,6 +312,7 @@ pub(crate) struct Status {
     manual: bool,
     error: Option<String>,
     retry: bool,
+    fallback: bool,
 }
 #[derive(Default)]
 pub struct Wallpaper {
@@ -255,8 +329,16 @@ pub struct Wallpaper {
     load: load::Load,
     last_status: Option<Status>,
     failures: u8,
+    compatible: bool,
+    pub(crate) widgets: widgets::Sources,
 }
 impl Wallpaper {
+    pub fn widget_values(&mut self, lines: Value) {
+        if self.climate.is_object() && self.climate["lines"] != lines {
+            self.climate["lines"] = lines;
+            self.climate_version = self.climate_version.wrapping_add(1);
+        }
+    }
     pub fn set_conditions(&mut self, settings: &Options, status: &Value) {
         let opts = &settings.weather;
         let badge = if opts.show_widget() && status["current"].is_object() {
@@ -265,9 +347,10 @@ impl Wallpaper {
             Value::Null
         };
         let climate = json!({
+            "lines":self.climate["lines"],
             "atmosphere":status["atmosphere"],"badge":badge,
             "weather":{"mode":opts.mode,"season":opts.season,"time":opts.time},
-            "groups":settings.groups
+            "widgets":settings.widgets, "groups":settings.groups
         });
         if climate != self.climate {
             self.climate = climate;
@@ -313,6 +396,16 @@ impl Wallpaper {
     pub fn manual(&self) -> bool {
         self.manual
     }
+    pub fn native_animating(&self) -> bool {
+        self.scenes.as_ref().is_some_and(|s| {
+            s.layers.iter().any(|l| {
+                l.gpu.as_ref().is_some_and(|g| {
+                    (g.id != "system" && l.pause == Pause::No)
+                        || (g.board.is_some() && desktop::pointer().is_some_and(|p| l.window.hit(p)))
+                })
+            })
+        })
+    }
     pub fn accepts_pointer(&self) -> bool {
         self.scenes
             .as_ref()
@@ -328,6 +421,11 @@ impl Wallpaper {
         if !paused {
             self.refresh()
         }
+    }
+    pub fn retry_native(&mut self) {
+        self.compatible = false;
+        self.scenes = None;
+        self.refresh();
     }
     pub fn refresh(&mut self) {
         self.error = None;
@@ -380,10 +478,14 @@ impl Wallpaper {
             manual: self.manual,
             error: self.error.clone(),
             retry: self.retry_at.is_some(),
+            fallback: self
+                .scenes
+                .as_ref()
+                .is_some_and(|r| !r.compatibility && r.layers.iter().any(|s| s.gpu.is_none())),
         }
     }
     pub fn update(&mut self, home: &Path, opts: &Options, main: &str, t: Instant) -> bool {
-        if !opts.enabled {
+        if !opts.running() {
             if self.scenes.is_none() && self.error.is_none() {
                 return false;
             }
@@ -402,6 +504,14 @@ impl Wallpaper {
         } else if self.error.is_some() && self.retry_at.is_none_or(|until| t < until) {
             return false;
         } else if let Err(e) = self.run(home, opts, main, t) {
+            if self
+                .scenes
+                .as_ref()
+                .is_some_and(|s| s.layers.iter().any(|l| l.gpu.is_some()))
+            {
+                self.compatible = true;
+                eprintln!("切换壁纸兼容模式: {e:#}");
+            }
             self.scenes = None;
             self.error = Some(e.to_string());
             self.failures = self.failures.saturating_add(1);
@@ -418,18 +528,30 @@ impl Wallpaper {
     }
     fn run(&mut self, home: &Path, opts: &Options, main: &str, t: Instant) -> Result<()> {
         opts.validate()?;
-        let id = opts.active_theme(main);
+        let id = if opts.enabled {
+            opts.active_theme(main)
+        } else {
+            "system"
+        };
         let check = self
             .checked
             .is_none_or(|last| t.duration_since(last) >= Duration::from_millis(800));
         if let Some(r) = &mut self.scenes
-            && (r.target != opts.coverage() || r.organizer != opts.organizer || (check && !r.verify(opts)?))
+            && (r.compatibility != opts.compatibility
+                || r.target != opts.coverage()
+                || r.organizer != opts.organizer
+                || (check && !r.verify(opts)?))
         {
             self.scenes = None;
         }
         let create = self.scenes.is_none();
         if create {
-            self.scenes = Some(DesktopScenes::start(home, opts, self.folder.as_deref())?);
+            self.scenes = Some(DesktopScenes::start(
+                home,
+                opts,
+                self.folder.as_deref(),
+                self.compatible || opts.compatibility,
+            )?);
             self.error = None;
             self.retry_at = None;
         }

@@ -19,7 +19,7 @@ mod weather;
 use crate::{ambience::Rng, paint::Painter};
 use almanac::{Air, Feast};
 pub(crate) use climate::{Climate, Line};
-use gpui::{App, Hsla, RenderImage, Rgba, Window};
+use gpui::{Hsla, RenderImage, Rgba, Window};
 use hues::Hue;
 use journey::{Journey, Stage};
 use life::{Firework, Fluff, Gull, Islet, Plane, Rider, Ripple, Wear};
@@ -198,20 +198,25 @@ impl Sim {
     /// Finish the pending lighting pass before testing for further changes.
     /// A new forecast can arrive while a static preview is still developing.
     pub(crate) fn collect(&mut self, window: &mut Window) {
+        self.collect_images(|im| {
+            let _ = window.drop_image(im);
+        });
+    }
+    pub(crate) fn collect_images(&mut self, mut drop_old: impl FnMut(Arc<RenderImage>)) {
         while let Some(next) = self.studio.take() {
             if let Some(cover) = self.cover.take() {
-                let _ = window.drop_image(cover);
+                drop_old(cover);
                 self.haze = 0.13;
             }
             if let Some(old) = self.set.replace(next) {
                 for image in old.into_images() {
-                    let _ = window.drop_image(image);
+                    drop_old(image);
                 }
             }
         }
     }
 
-    pub(crate) fn frame(&mut self, window: &mut Painter, cx: &mut App, animated: bool) {
+    pub(crate) fn frame(&mut self, window: &mut Painter, animated: bool) {
         if let Some(cover) = &self.cover {
             poster::show(cover, self.size, window);
             return;
@@ -223,7 +228,7 @@ impl Sim {
                 0.
             };
         }
-        self.paint_back(window, cx);
+        self.paint_back(window);
         if self.haze < 0.02 {
             self.paint_fluffs(window);
         }

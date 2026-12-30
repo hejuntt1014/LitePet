@@ -3,6 +3,7 @@
 mod activity;
 mod files;
 mod platform;
+pub(crate) use platform::{desktop_song, desktop_system};
 mod reports;
 mod timers;
 

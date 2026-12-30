@@ -2,6 +2,8 @@ use super::{Focus, activity::Sample};
 
 #[cfg(windows)]
 pub(super) use native::*;
+#[cfg(windows)]
+pub(crate) use native::{song as desktop_song, system as desktop_system};
 
 #[cfg(not(windows))]
 pub(super) use fallback::*;

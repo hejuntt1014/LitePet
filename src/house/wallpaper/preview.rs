@@ -376,18 +376,27 @@ impl House {
             .overflow_hidden()
             .bg(p.selection)
             .child(scene)
-            .children(badge(
-                &options["weather"],
-                &self.state["weather"],
-                view,
-                corner,
-                projected,
-            ));
+            .children(
+                (self.wallpaper.pane != Pane::Widgets)
+                    .then(|| {
+                        badge(
+                            &options["weather"],
+                            &self.state["weather"],
+                            view,
+                            corner,
+                            projected,
+                        )
+                    })
+                    .flatten(),
+            );
         if let Some(stage) = projected {
             screen = screen.child(sample::draw(&id, &air, &groups["style"], stage));
             if editing {
                 screen = screen.child(self.wp_handles(stage, cx));
             }
+        }
+        if self.wallpaper.pane == Pane::Widgets {
+            screen = screen.child(self.wp_widget_preview(&options, view, cx));
         }
         if !zoom {
             screen = screen.child(taskbar(width, task_height));

@@ -62,6 +62,7 @@ fn run(mode: Scenario) -> Result<()> {
     }
     let _host = crate::wallpaper::fixture::isolate()?;
     let mut app = App::open(folder.path().to_owned(), desktop, false)?;
+    app.vault.prefs.wallpaper.enabled = wall;
     if wall {
         let files = folder.path().join("shortcuts");
         std::fs::create_dir(&files)?;
@@ -169,7 +170,7 @@ fn run(mode: Scenario) -> Result<()> {
         app.wallpaper.metrics()?
     };
     let shared = app.panel.as_ref().map(|_| false);
-    let info = json!({"shared":shared,"panel":if with_panel {"gpui"} else {"off"},"render":render,"offscreen":true,"pid":std::process::id(),"hwnd":hwnd,"pet":pet,"wall":wall||gpui_wall,"webview":wall,
+    let info = json!({"shared":shared,"panel":if with_panel {"gpui"} else {"off"},"render":render,"offscreen":true,"pid":std::process::id(),"hwnd":hwnd,"pet":pet,"wall":wall||gpui_wall,"webview":wall && render["renderer"]!="wgpu",
         "screen":screen,
         "dpi":native::dpi(app.desktop.main.hwnd),"work":[area.right-area.left,area.bottom-area.top],
         "version":env!("CARGO_PKG_VERSION"),"size":app.vault.prefs.size,

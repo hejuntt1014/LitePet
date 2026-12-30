@@ -1,7 +1,8 @@
 //! Small drawing helpers the hand-built live themes share: discs, soft
 //! glows, strokes and filled outlines from point lists.
 
-use gpui::{Background, BoxShadow, Corners, Hsla, PathBuilder, Pixels, fill, point, px, size};
+use crate::canvas::{Ink as Background, fill};
+use gpui::{BoxShadow, Corners, Hsla, PathBuilder, Pixels, point, px, size};
 
 use crate::paint::Painter;
 

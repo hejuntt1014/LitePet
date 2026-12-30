@@ -9,6 +9,7 @@ mod groups;
 mod preview;
 mod sample;
 mod weather;
+mod widgets;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Pane {
@@ -16,6 +17,7 @@ enum Pane {
     Play,
     Weather,
     Groups,
+    Widgets,
 }
 impl Pane {
     fn key(self) -> &'static str {
@@ -23,6 +25,7 @@ impl Pane {
             Self::Play => "play",
             Self::Weather => "weather",
             Self::Groups => "organizer",
+            Self::Widgets => "widgets",
         }
     }
 }
@@ -122,6 +125,8 @@ pub(super) struct State {
     edit_task: Option<gpui::Task<()>>,
     weather: weather::WeatherState,
     groups: groups::GroupState,
+    component: usize,
+    widget_drag: Option<widgets::Drag>,
 }
 
 fn text_at<'a>(value: &'a Value, key: &str, default: &'a str) -> &'a str {
@@ -129,7 +134,9 @@ fn text_at<'a>(value: &'a Value, key: &str, default: &'a str) -> &'a str {
 }
 
 fn enabled(value: &Value, key: &str) -> bool {
-    value[key].as_bool().unwrap_or(matches!(key, "follow" | "enabled"))
+    value[key]
+        .as_bool()
+        .unwrap_or(matches!(key, "follow" | "enabled"))
 }
 
 fn selected<'a>(prefs: &'a Value, options: &'a Value) -> &'a str {
@@ -149,7 +156,11 @@ fn choices(options: &[(&str, &str)]) -> Vec<(String, String)> {
 
 fn status(info: &Value, on: bool) -> String {
     if !on {
-        return "已关闭".into();
+        return if info["mode"] == "playing" {
+            "使用系统背景".into()
+        } else {
+            "已关闭".into()
+        };
     }
     match text_at(info, "mode", "off") {
         "error" if enabled(info, "retry") => "正在重新连接桌面".into(),
@@ -162,6 +173,7 @@ fn status(info: &Value, on: bool) -> String {
             _ => "已暂停",
         }
         .to_string(),
+        "playing" if info["fallback"] == true => "兼容模式".into(),
         "playing" if info["paused"].as_u64().unwrap_or(0) > 0 => "部分屏幕已暂停".into(),
         "playing" if info["screens"].as_u64().unwrap_or(0) > 1 => {
             format!("正在 {} 个屏幕上播放", info["screens"])
@@ -202,6 +214,7 @@ impl House {
                 if let Some(pane) = match payload.as_str() {
                     Some("weather") => Some(Pane::Weather),
                     Some("organizer") => Some(Pane::Groups),
+                    Some("widgets") => Some(Pane::Widgets),
                     Some("play") => Some(Pane::Play),
                     _ => None,
                 } {
@@ -239,7 +252,10 @@ impl House {
             }
             "input" | "submit" if self.page == "wallpaper" => {
                 if let Some(key) = payload.as_str().filter(|s| s.starts_with("wallpaper.")) {
-                    if key == weather::CITY {
+                    if key == "wallpaper.note" {
+                        let note: String = self.value(key, cx).chars().take(42).collect();
+                        self.wp_edit(true, cx, |o| o["widgets"]["note"] = json!(note));
+                    } else if key == weather::CITY {
                         self.wp_city_event(event, window, cx);
                     } else {
                         self.wp_group_field(key, event == "submit", window, cx);
@@ -299,6 +315,7 @@ impl House {
             self.clear_fields("wallpaper.box.");
         }
         self.wallpaper.groups.typed = None;
+        self.wallpaper.widget_drag = None;
         self.wallpaper.pane = pane;
         self.wallpaper.groups.drag = None;
         self.wallpaper.weather.dismiss();
@@ -419,6 +436,7 @@ impl House {
                     Pane::Play => 0,
                     Pane::Weather => 1,
                     Pane::Groups => 2,
+                    Pane::Widgets => 3,
                 },
                 cx,
             )
@@ -427,6 +445,7 @@ impl House {
                     (Pane::Play, "播放", 0.78),
                     (Pane::Weather, "天气与四季", 1.15),
                     (Pane::Groups, "桌面收纳", 1.),
+                    (Pane::Widgets, "组件", 0.68),
                 ]
                 .into_iter()
                 .map(|(id, name, weight)| {
@@ -434,7 +453,7 @@ impl House {
                     tab(p, format!("wall-pane-{}", id.key()), name, selected)
                         .aria_selected(selected)
                         .relative()
-                        .w(px((columns.inner() - 10.) * weight / 2.93))
+                        .w(px((columns.inner() - 15.) * weight / 3.61))
                         .h_full()
                         .px(px(2.))
                         .py_0()
@@ -453,6 +472,7 @@ impl House {
             Pane::Play => self.wp_playback(&options, window, cx),
             Pane::Weather => self.wp_conditions(&options, window, cx),
             Pane::Groups => self.wp_groups(&options, window, cx),
+            Pane::Widgets => self.wp_widgets(&options, window, cx),
         };
         let visual = self.wp_preview(columns.visual, false, window, cx);
         let controls = card(p)

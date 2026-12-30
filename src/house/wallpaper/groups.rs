@@ -464,7 +464,11 @@ impl House {
         let groups = &o["groups"];
         let style = &groups["style"];
         let on = enabled(o, "organizer");
-        let status = match (on, enabled(o, "enabled"), o["target"] == "span") {
+        let status = match (
+            on,
+            enabled(o, "enabled") || enabled(&o["widgets"], "keep"),
+            o["target"] == "span",
+        ) {
             (true, false, true) => "应用后每屏独立显示",
             (true, _, true) => "整理期间每屏独立显示",
             (true, false, _) => "应用壁纸后生效",

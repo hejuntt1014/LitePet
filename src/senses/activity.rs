@@ -195,7 +195,7 @@ impl Music {
 }
 
 #[derive(Clone, Copy, Default)]
-pub(super) struct Sample {
+pub(crate) struct Sample {
     pub battery: Option<u8>,
     pub charging: bool,
     pub times: Option<(u64, u64, u64)>,

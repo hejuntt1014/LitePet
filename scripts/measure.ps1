@@ -164,7 +164,7 @@ function Measure-LitePetCase([string]$Scenario,[string]$TestBinary){
         offscreen=$info.offscreen
         sharedRuntime=$info.shared
         control=$info.panel
-        desktopEngine=if ($info.webview){'WebView2'}elseif ($info.wall){'GPUI'}else{'off'}
+        desktopEngine=if ($info.webview){'WebView2'}elseif ($info.render.renderer -eq 'wgpu'){'wgpu'}elseif ($info.wall){'GPUI'}else{'off'}
         theme=$info.render.theme
         canvas=$info.render.pixels
         items=$info.render.items

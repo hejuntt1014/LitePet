@@ -1,7 +1,7 @@
 //! Each plate has its own mix of moving objects. Velocities use seconds,
 //! keeping the same paths at the lower cadence of an inactive window.
 use super::{
-    Air, App, Bounds, Playback, Theme, Window,
+    Air, Bounds, Playback, Theme,
     art::geometry,
     brush::{disc, glow, ring, strokes},
     details,
@@ -11,6 +11,7 @@ use super::{
     weather::noise,
 };
 use Theme::*;
+use litepet_scenery::canvas::Canvas as Window;
 use std::f32::consts::TAU;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -161,7 +162,6 @@ impl Field {
         bounds: Bounds,
         dt: f32,
         window: &mut Window,
-        cx: &App,
     ) {
         let animated = playback.effects;
         let (x, y, w, h) = geometry(bounds);
@@ -212,7 +212,7 @@ impl Field {
             links(window, &self.stars, &mut self.edges, t, f);
         }
         for p in &self.items {
-            p.draw(window, cx, x, y, t, theme, air);
+            p.draw(window, x, y, t, theme, air);
         }
         self.pops.retain_mut(|pop| {
             pop.age += dt;
@@ -268,7 +268,7 @@ impl Mote {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw(&self, window: &mut Window, cx: &App, x: f32, y: f32, t: f32, theme: Theme, air: Air) {
+    fn draw(&self, window: &mut Window, x: f32, y: f32, t: f32, theme: Theme, air: Air) {
         let (x, y) = (x + self.x, y + self.y);
         let phase = t * self.turn + self.seed * TAU;
         let tumble = matches!(self.kind, Petal | Leaf);
@@ -286,17 +286,7 @@ impl Mote {
         let s = self.size;
         let color = |set: &[u32]| set[(self.seed * set.len() as f32) as usize];
         let mut ink = |mask, hex, alpha, grow| {
-            sprite(
-                window,
-                cx,
-                mask,
-                x,
-                y,
-                s * grow,
-                angle,
-                squash,
-                tint(hex, a * alpha),
-            )
+            sprite(window, mask, x, y, s * grow, angle, squash, tint(hex, a * alpha))
         };
         match self.kind {
             Petal => {

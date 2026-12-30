@@ -1,5 +1,6 @@
 //! Native background views for the Sea Train and Star Train themes.
 mod ambience;
+pub mod canvas;
 mod paint;
 mod sea_train;
 
@@ -150,7 +151,10 @@ impl Background {
         world.collect(window);
         world.tick(size, dt, config.climate, config.effects, config.busy, pointer);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            world.frame(&mut Painter::new(window, map), cx, config.effects);
+            world.frame(
+                &mut Painter::new(canvas::Canvas::Ui(window, cx), map),
+                config.effects,
+            );
         });
         self.frames = self.frames.wrapping_add(1);
         let period = if config.effects {
@@ -281,5 +285,51 @@ pub fn clear(preview: bool, cx: &mut App) {
         cx.global_mut::<Scenes>()
             .0
             .retain(|(_, role), _| *role != preview);
+    }
+}
+/// An independent tram timeline for a native desktop surface.
+pub struct Railway {
+    sim: Sim,
+    line: Line,
+}
+impl Railway {
+    pub fn new(theme: &str, air: &Value, w: f32, h: f32) -> Option<Self> {
+        let line = Line::from_theme(theme)?;
+        let bounds = gpui::Bounds::new(
+            gpui::point(gpui::px(0.), gpui::px(0.)),
+            gpui::size(gpui::px(w), gpui::px(h)),
+        );
+        Some(Self {
+            sim: Sim::new(
+                Projection::new(bounds)?.dimensions(),
+                line,
+                Climate::from_value(line, air),
+            ),
+            line,
+        })
+    }
+    pub fn draw(
+        &mut self,
+        canvas: canvas::Canvas<'_>,
+        bounds: Bounds<Pixels>,
+        air: &Value,
+        dt: f32,
+        animated: bool,
+    ) -> bool {
+        let Some(map) = Projection::new(bounds) else {
+            return false;
+        };
+        let pointer = map.local(canvas.mouse_position());
+        self.sim.collect_images(drop);
+        self.sim.tick(
+            map.dimensions(),
+            dt,
+            Climate::from_value(self.line, air),
+            animated,
+            false,
+            pointer,
+        );
+        self.sim.frame(&mut Painter::new(canvas, map), animated);
+        self.sim.pending()
     }
 }

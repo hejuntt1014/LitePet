@@ -6,10 +6,8 @@ use std::{
     sync::Arc,
 };
 
-use gpui::{
-    App, FontWeight, RenderImage, SharedString, TextAlign, TextRun, fill, font, linear_color_stop,
-    linear_gradient, point, px,
-};
+use crate::canvas::{fill, linear_gradient};
+use gpui::{FontWeight, RenderImage, SharedString, TextAlign, TextRun, font, linear_color_stop, point, px};
 
 use super::{
     METRE, Place, Point, RAINBOW, Sim,
@@ -140,16 +138,16 @@ pub(super) fn salt(index: usize, which: u64) -> f32 {
 }
 
 impl Sim {
-    pub(crate) fn paint_back(&self, window: &mut Painter, cx: &mut App) {
+    pub(crate) fn paint_back(&self, window: &mut Painter) {
         let place = self.place();
         if self.starlit {
-            self.paint_galaxy(&place, window, cx);
+            self.paint_galaxy(&place, window);
         } else {
-            self.paint_seaside(&place, window, cx);
+            self.paint_seaside(&place, window);
         }
     }
 
-    fn paint_seaside(&self, place: &Place, window: &mut Painter, cx: &mut App) {
+    fn paint_seaside(&self, place: &Place, window: &mut Painter) {
         let place = *place;
         self.paint_sky(&place, window);
         self.paint_milky_way(&place, window);
@@ -169,7 +167,7 @@ impl Sim {
             self.paint_line(&place, set, window);
             self.paint_feast(&place, window);
             self.paint_tram(&place, set, window);
-            self.paint_stations(&place, set, window, cx);
+            self.paint_stations(&place, set, window);
             self.paint_girl(&place, set, window);
         }
         self.paint_planes(window);
@@ -985,7 +983,7 @@ impl Sim {
             .map_or(0, |turn| (turn.seed >> 23) as usize % 3)
     }
 
-    pub(super) fn paint_stations(&self, place: &Place, set: &Set, window: &mut Painter, cx: &mut App) {
+    pub(super) fn paint_stations(&self, place: &Place, set: &Set, window: &mut Painter) {
         let m = METRE * place.f;
         for (station, offset) in self.stations_in_view(place) {
             let yard = self.yard(station);
@@ -1037,7 +1035,6 @@ impl Sim {
                 (left + yard.sign.0 * m, place.foot - yard.sign.1 * m),
                 place.f,
                 window,
-                cx,
             );
             // Puffs from the previous ride sit along the wire.
             let riding = self
@@ -1104,7 +1101,7 @@ impl Sim {
     }
 
     /// The station's name, and which stop it is.
-    fn paint_sign(&self, station: usize, at: Point, f: f32, window: &mut Painter, cx: &mut App) {
+    fn paint_sign(&self, station: usize, at: Point, f: f32, window: &mut Painter) {
         if window.zoom() * f < 0.54 {
             return;
         }
@@ -1121,25 +1118,27 @@ impl Sim {
             format!("第 {} 站", self.story.base + station as u64)
         };
         let title = if title.is_empty() { stop.clone() } else { title };
-        let name = fitted(&title, board, 11.5 * f, FontWeight::BOLD, rgba(ink, 1.), window);
         let lone = if title == stop { 4.5 } else { 0. };
-        let _ = name.0.paint(
-            window.at(at.0 - name.1 / 2., at.1 + (lone - 11.) * f),
-            px(14. * f * window.zoom()),
-            TextAlign::Left,
-            None,
-            window.inner,
-            cx,
+        label(
+            &title,
+            (at.0, at.1 + (lone - 11.) * f),
+            board,
+            11.5 * f,
+            14. * f,
+            FontWeight::BOLD,
+            rgba(ink, 1.),
+            window,
         );
         if title != stop {
-            let below = fitted(&stop, board, 7. * f, FontWeight::MEDIUM, rgba(ink, 0.8), window);
-            let _ = below.0.paint(
-                window.at(at.0 - below.1 / 2., at.1 + 2.5 * f),
-                px(9. * f * window.zoom()),
-                TextAlign::Left,
-                None,
-                window.inner,
-                cx,
+            label(
+                &stop,
+                (at.0, at.1 + 2.5 * f),
+                board,
+                7. * f,
+                9. * f,
+                FontWeight::MEDIUM,
+                rgba(ink, 0.8),
+                window,
             );
         }
     }
@@ -1193,16 +1192,52 @@ pub(super) fn halo(window: &mut Painter, at: Bounds, blur: f32, color: gpui::Hsl
 }
 
 /// A few small words, by the middle of their upper edge.
-pub(super) fn write(text: &str, at: Point, size: f32, color: gpui::Hsla, window: &mut Painter, cx: &mut App) {
-    let (line, width) = fitted(text, 260., size, FontWeight::MEDIUM, color, window);
-    let _ = line.paint(
-        window.at(at.0 - width / 2., at.1),
-        px(size * 1.5 * window.zoom()),
-        TextAlign::Left,
-        None,
-        window.inner,
-        cx,
+pub(super) fn write(text: &str, at: Point, size: f32, color: gpui::Hsla, window: &mut Painter) {
+    label(
+        text,
+        at,
+        260.,
+        size,
+        size * 1.5,
+        FontWeight::MEDIUM,
+        color,
+        window,
     );
+}
+fn label(
+    text: &str,
+    at: Point,
+    most: f32,
+    size: f32,
+    height: f32,
+    weight: FontWeight,
+    color: gpui::Hsla,
+    p: &mut Painter,
+) {
+    use crate::canvas::Canvas;
+    let center = p.at(at.0, at.1);
+    let z = p.zoom();
+    match &mut p.inner {
+        Canvas::Gpu(f, _) => f.label(
+            text,
+            [center.x.into(), center.y.into()],
+            size * z,
+            most * z,
+            weight == FontWeight::BOLD,
+            crate::canvas::color(color),
+        ),
+        Canvas::Ui(w, cx) => {
+            let (line, width) = fitted(text, most * z, size * z, weight, color, w);
+            let _ = line.paint(
+                gpui::point(center.x - px(width / 2.), center.y),
+                px(height * z),
+                TextAlign::Left,
+                None,
+                w,
+                cx,
+            );
+        }
+    }
 }
 
 /// A line no wider than `most`: smaller at first, then cut short.
@@ -1212,9 +1247,9 @@ fn fitted(
     size: f32,
     weight: FontWeight,
     color: gpui::Hsla,
-    window: &mut Painter,
+    window: &mut gpui::Window,
 ) -> (gpui::ShapedLine, f32) {
-    let shape = |text: &str, size: f32, window: &mut Painter| {
+    let shape = |text: &str, size: f32, window: &mut gpui::Window| {
         let text = SharedString::from(text.to_owned());
         let mut face = font("Microsoft YaHei UI");
         face.weight = weight;
@@ -1226,11 +1261,8 @@ fn fitted(
             underline: None,
             strikethrough: None,
         };
-        let line = window
-            .inner
-            .text_system()
-            .shape_line(text, px(size * window.zoom()), &[run], None);
-        let width = f32::from(line.width) / window.zoom();
+        let line = window.text_system().shape_line(text, px(size), &[run], None);
+        let width = f32::from(line.width);
         (line, width)
     };
     let mut kept: Vec<char> = text.chars().take(24).collect();

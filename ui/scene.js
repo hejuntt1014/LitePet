@@ -424,7 +424,7 @@
 
   function mount(host, theme, assets, options = {}) {
     const { wallpaper = false, onFrame } = options;
-    const climate = wallpaper || assets.train ? window.LPAtmosphere?.create(theme, options.atmosphere) : null;
+    const climate = theme !== 'system' && (wallpaper || assets.train) ? window.LPAtmosphere?.create(theme, options.atmosphere) : null;
     if (!wallpaper && assets.train) {
       window.LPTrain.mount(host, theme, assets.train, options.effects, climate);
       return {
@@ -440,7 +440,7 @@
         : null;
     const layer = train
       ? window.LPTrain.surface(host, theme, assets.train, true, climate)
-      : wallpaper || (image && options.effects && theme !== 'terminal')
+      : (wallpaper && theme !== 'system') || (theme !== 'system' && image && options.effects && theme !== 'terminal')
         ? weather(host, theme, wallpaper)
         : null;
     const abort = new AbortController();

@@ -19,7 +19,7 @@ LitePet is a standalone Windows companion built with Rust and GPUI. Xiaoke can k
 
 ## First launch
 
-1. [Download the ZIP](https://github.com/hejuntt1014/LitePet/releases/latest/download/LitePet-windows-x64.zip), extract it and run **LitePet.exe** on Windows 10 or 11 x64. Wallpapers, desktop organization and game windows use the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. [Download the ZIP](https://github.com/hejuntt1014/LitePet/releases/latest/download/LitePet-windows-x64.zip), extract it and run **LitePet.exe** on Windows 10 or 11 x64. Wallpapers and the desktop organizer use wgpu by default. Compatibility mode and games use the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. The interface is in Chinese. Choose **桌面宠物 → 陪伴 → 在本机显示宠物** to show Xiaoke. Drag to move her, hold **Ctrl** and scroll to resize, or move the pointer over her head to pet her.
 3. The wallpaper starts on the primary monitor and follows your theme. Select **桌面壁纸 → 关闭壁纸** to turn it off. Closing the main window sends LitePet to the system tray. Choose **退出 LitePet** to exit and restore your usual desktop.
 
@@ -28,6 +28,10 @@ LitePet is a standalone Windows companion built with Rust and GPUI. Xiaoke can k
 ![Sea Train passing a lighthouse](docs/media/sea-train.gif)
 
 Choose from [16 local scenes](docs/screenshots/wallpapers.jpg). The Sea Train scenes have seasonal scenery and shifting light. Simulate rain, snow, lightning and fog offline, or enable live weather for a city. [Watch the wallpaper reel](https://github.com/hejuntt1014/LitePet/releases/latest/download/LitePet-Wallpaper.mp4).
+
+## Desktop widgets
+
+In **桌面壁纸 → 组件**, select weather, clock, calendar, focus, system status, music, notes or pet status. Drag each widget in the preview to position it. Use the sliders for size and opacity. Enable **关闭壁纸时保留组件和收纳** to keep widgets and groups visible over a local copy of your Windows background when the live wallpaper is off.
 
 ## Desktop organizer
 

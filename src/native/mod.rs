@@ -10,6 +10,7 @@ pub use hover::Hover;
 pub use quick::{Quick, QuickAction};
 mod panel;
 mod player;
+pub(crate) use layer::text_mask;
 pub use layer::{Layer, balloon};
 pub use player::Player;
 
@@ -42,7 +43,7 @@ pub(crate) fn webview_memory(view: &wry::WebView, inactive: bool) {
     let _ = view.set_memory_usage_level(level);
 }
 
-fn wide(text: &str) -> Vec<u16> {
+pub(crate) fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 fn instance() -> HINSTANCE {
@@ -127,7 +128,7 @@ pub fn process() -> bool {
     }
     true
 }
-fn drop_paths(drop: HDROP) -> Vec<PathBuf> {
+pub(crate) fn drop_paths(drop: HDROP) -> Vec<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     let mut paths = Vec::new();
     unsafe {

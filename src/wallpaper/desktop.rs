@@ -343,6 +343,9 @@ pub(super) fn pointer() -> Option<POINT> {
 }
 const WINDOW_CLASS: *const u16 = w!("LitePet.Wallpaper");
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if let Some(result) = super::organizer::input::event(hwnd, msg, w, l) {
+        return result;
+    }
     match msg {
         WM_NCHITTEST | WM_MOUSEACTIVATE
             if unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 } & WS_EX_TRANSPARENT != 0 =>
@@ -391,6 +394,7 @@ impl Window {
                 hInstance: instance,
                 lpszClassName: WINDOW_CLASS,
                 lpfnWndProc: Some(proc),
+                hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                 ..Default::default()
             };
             ensure!(

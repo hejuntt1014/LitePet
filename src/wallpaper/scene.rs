@@ -32,8 +32,9 @@ struct Signal {
 }
 
 pub(super) struct Surface {
-    view: WebView,
-    _context: WebContext,
+    view: Option<WebView>,
+    _context: Option<WebContext>,
+    pub gpu: Option<Box<super::gpu::Renderer>>,
     pub window: Window,
     signal: Rc<Signal>,
     revision: i64,
@@ -51,6 +52,7 @@ pub(super) struct Surface {
     display: Display,
     climate: Value,
     needs_climate: bool,
+    still: bool,
 }
 fn profile_root() -> &'static str {
     // Wry can only apply a profile name with ICoreWebView2Environment10.
@@ -76,6 +78,43 @@ fn profile_root() -> &'static str {
 }
 
 impl Surface {
+    pub fn open_with(
+        home: &Path,
+        host: Host,
+        display: Display,
+        organizer: bool,
+        folder: Option<&Path>,
+        device: Option<&litepet_desktop::Device>,
+    ) -> Result<Self> {
+        if let Some(device) = device {
+            let window = Window::create(host, display, organizer)?;
+            match super::gpu::Renderer::new(device, &window, display) {
+                Ok(mut gpu) => {
+                    if organizer {
+                        let desk = crate::desk::Desk::open(home, folder.map(Path::to_owned))?;
+                        gpu.board = Some(super::organizer::Grid::new(
+                            desk,
+                            &window,
+                            display,
+                            crate::native::dpi(window.hwnd) as f32 / 96.,
+                            Instant::now(),
+                        )?);
+                    }
+                    return Ok(Self::build(
+                        window,
+                        display,
+                        None,
+                        None,
+                        None,
+                        Default::default(),
+                        Some(Box::new(gpu)),
+                    ));
+                }
+                Err(error) => eprintln!("原生壁纸不可用: {error:#}"),
+            }
+        }
+        Self::open(home, host, display, organizer, folder)
+    }
     pub fn open(
         home: &Path,
         host: Host,
@@ -145,7 +184,27 @@ impl Surface {
             })
             .build_as_child(&window)
             .context("无法初始化桌面壁纸，请检查 WebView2 运行时")?;
-        Ok(Self {
+        Ok(Self::build(
+            window,
+            display,
+            Some(view),
+            Some(context),
+            board,
+            signal,
+            None,
+        ))
+    }
+    fn build(
+        window: Window,
+        display: Display,
+        view: Option<WebView>,
+        context: Option<WebContext>,
+        board: Option<Board>,
+        signal: Rc<Signal>,
+        gpu: Option<Box<super::gpu::Renderer>>,
+    ) -> Self {
+        Self {
+            gpu,
             view,
             _context: context,
             window,
@@ -165,9 +224,13 @@ impl Surface {
             display,
             climate: Value::Null,
             needs_climate: false,
-        })
+            still: false,
+        }
     }
     pub fn independent_styles(&self) -> Vec<(u64, &str)> {
+        if let Some(grid) = self.gpu.as_ref().and_then(|g| g.board.as_ref()) {
+            return grid.independent();
+        }
         self.board
             .as_ref()
             .filter(|b| b.visible)
@@ -182,24 +245,39 @@ impl Surface {
                 && ids.iter().all(|id| current.iter().any(|(n, _)| n == id)),
             "格子已改变，请重新选择"
         );
+        if let Some(grid) = self.gpu.as_ref().and_then(|g| g.board.as_ref()) {
+            grid.follow(ids);
+            return Ok(());
+        }
         // The board owns the latest live item order, including pending moves.
         // Send just stable numeric IDs and use its normal save path.
         let cmd = json!([{"followDefaults":ids}]);
         self.view
+            .as_ref()
+            .context("兼容渲染器未启动")?
             .evaluate_script(&format!("window.LiteBoard.receive({cmd})"))
             .context("无法更新格子外观")
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
+        if let Some(grid) = self.gpu.as_mut().and_then(|g| g.board.as_mut()) {
+            return std::mem::take(&mut grid.actions);
+        }
         self.board
             .as_mut()
             .map(|b| std::mem::take(&mut b.actions))
             .unwrap_or_default()
     }
     pub fn take_opened(&mut self) -> bool {
+        if let Some(grid) = self.gpu.as_mut().and_then(|g| g.board.as_mut()) {
+            return std::mem::take(&mut grid.opened);
+        }
         self.board.as_mut().is_some_and(|b| std::mem::take(&mut b.opened))
     }
     pub fn set_climate(&mut self, climate: &Value) {
+        if let Some(gpu) = &mut self.gpu {
+            gpu.dirty = true;
+        }
         self.climate = climate.clone();
         self.needs_climate = true;
     }
@@ -207,8 +285,22 @@ impl Surface {
         if !self.needs_climate {
             return Ok(());
         }
-        let data = json!(serde_json::to_string(&self.climate)?);
+        let mut data = self.climate.clone();
+        let scale = crate::native::dpi(self.window.hwnd) as f32 / 96.;
+        let w = self.display.work;
+        let layout: litepet_desktop::widgets::Layout =
+            serde_json::from_value(data["widgets"].clone()).unwrap_or_default();
+        let positions = layout.placements(
+            [0., 0., w.width as f32 / scale, w.height as f32 / scale],
+            1.,
+            data["badge"].is_object(),
+            &[],
+        );
+        data["placements"] = json!(positions);
+        let data = json!(serde_json::to_string(&data)?);
         self.view
+            .as_ref()
+            .context("兼容渲染器未启动")?
             .evaluate_script(&format!(
                 "window.LiteSky.update(JSON.parse({data}),{})",
                 board::work(self.display)
@@ -218,7 +310,14 @@ impl Surface {
         Ok(())
     }
     pub fn set_scene(&mut self, id: &str, assets: Option<&Value>, quality: Quality) {
-        let mut params = json!({"theme":id,"effects":true,"quality":quality,"fps":quality.fps()});
+        if let Some(gpu) = &mut self.gpu {
+            gpu.configure(id, quality);
+            self.revision += 1;
+            self.start = Instant::now();
+            return;
+        }
+        self.still = id == "system";
+        let mut params = json!({"theme":id,"effects":!self.still,"quality":quality,"fps":quality.fps()});
         params["atmosphere"] = self.climate["atmosphere"].clone();
         if let Some(assets) = assets {
             params["assets"] = assets.clone();
@@ -234,11 +333,27 @@ impl Surface {
         self.revision == self.presented
     }
     pub fn pump(&mut self, now: Instant) -> Result<()> {
+        if let Some(gpu) = &mut self.gpu {
+            let painted = gpu.draw(now, self.pause, self.last_pointer, &self.climate)?;
+            if self.presented != self.revision {
+                if painted {
+                    self.window.reveal()?;
+                    self.presented = self.revision;
+                } else {
+                    ensure!(
+                        now.saturating_duration_since(self.start) < Duration::from_secs(8),
+                        "图形设备未完成首帧"
+                    );
+                }
+            }
+            return Ok(());
+        }
         if self.signal.ready.get()
             && let Some(board) = self.board.as_mut()
         {
-            board.mount(&self.view, self.display, &self.climate)?;
-            board.tick(&self.view, &self.window, now)?;
+            let view = self.view.as_ref().context("桌面收纳不可用")?;
+            board.mount(view, self.display, &self.climate)?;
+            board.tick(view, &self.window, now)?;
         }
         if self.painted() {
             self.apply_climate()?;
@@ -255,6 +370,8 @@ impl Surface {
             // Revisions prevent a late, canceled image decode from advertising
             // a paint for an entirely different theme.
             self.view
+                .as_ref()
+                .context("兼容渲染器未启动")?
                 .evaluate_script(&format!(
                     r#"(()=>{{
                 const ack=ok=>window.ipc.postMessage(String(ok?{rev}:-{rev}));
@@ -286,7 +403,7 @@ impl Surface {
         if self.pending_check {
             let n = self.signal.frames.take().context("壁纸窗口没有响应")?;
             ensure!(
-                self.pause != Pause::No || Some(n) != self.last_frames,
+                self.still || self.pause != Pause::No || Some(n) != self.last_frames,
                 "壁纸画面已停止更新"
             );
             self.last_frames = Some(n);
@@ -294,6 +411,8 @@ impl Surface {
         self.pending_check = true;
         self.checked_at = now;
         self.view
+            .as_ref()
+            .context("兼容渲染器未启动")?
             .evaluate_script(
                 "if(window.LiteWallpaper?.ready)window.ipc.postMessage('frames:'+LiteWallpaper.frames)",
             )
@@ -305,7 +424,9 @@ impl Surface {
         // Trimming memory for a pause of a few seconds would only add work.
         let low = !self.interactive || !matches!(self.pause, Pause::No | Pause::Busy);
         if self.painted() && self.low_memory != low {
-            crate::native::webview_memory(&self.view, low);
+            if let Some(view) = &self.view {
+                crate::native::webview_memory(view, low);
+            }
             self.low_memory = low;
         }
     }
@@ -318,12 +439,18 @@ impl Surface {
     }
 
     fn send_pause(&mut self) -> Result<()> {
+        if let Some(gpu) = &mut self.gpu {
+            gpu.resume();
+            return Ok(());
+        }
         self.memory_hint();
         self.checked_at = Instant::now();
         self.pending_check = false;
         self.last_frames = None;
         self.signal.frames.set(None);
         self.view
+            .as_ref()
+            .context("兼容渲染器未启动")?
             .evaluate_script(if self.pause == Pause::No {
                 "window.LiteWallpaper.pause(false)"
             } else {
@@ -346,12 +473,17 @@ impl Surface {
             return;
         }
         self.last_pointer = pos;
+        if self.gpu.is_some() {
+            return;
+        }
         let script = if let Some((x, y)) = pos {
             format!("LiteWallpaper.pointer({x}/devicePixelRatio,{y}/devicePixelRatio)")
         } else {
             "LiteWallpaper.pointer(null,null)".to_string()
         };
-        let _ = self.view.evaluate_script(&script);
+        if let Some(view) = &self.view {
+            let _ = view.evaluate_script(&script);
+        }
     }
 
     #[cfg(debug_assertions)]
@@ -364,6 +496,8 @@ impl Surface {
         let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|result, _| result));
         unsafe {
             self.view
+                .as_ref()
+                .context("兼容渲染器未启动")?
                 .controller()
                 .CoreWebView2()?
                 .CallDevToolsProtocolMethod(
@@ -378,12 +512,31 @@ impl Surface {
     #[cfg(debug_assertions)]
     pub fn inspect_board(&self, script: &str, callback: impl Fn(String) + Send + 'static) -> Result<()> {
         ensure!(self.window.organizer, "不是桌面收纳窗口");
-        self.view.evaluate_script_with_callback(script, callback)?;
+        self.view
+            .as_ref()
+            .context("兼容渲染器未启动")?
+            .evaluate_script_with_callback(script, callback)?;
         Ok(())
     }
     #[cfg(debug_assertions)]
     pub fn inspect(&self, callback: impl Fn(String) + Send + 'static) -> Result<()> {
-        self.view.evaluate_script_with_callback(
+        if let Some(gpu) = &self.gpu {
+            let b = self.display.bounds;
+            callback(
+                json!([
+                    self.painted(),
+                    self.pause != Pause::No,
+                    gpu.frames,
+                    gpu.id,
+                    b.width,
+                    b.height,
+                    1.
+                ])
+                .to_string(),
+            );
+            return Ok(());
+        }
+        self.view.as_ref().context("兼容渲染器未启动")?.evaluate_script_with_callback(
             "[LiteWallpaper.ready,LiteWallpaper.paused,LiteWallpaper.frames,LiteWallpaper.theme,innerWidth,innerHeight,devicePixelRatio]",callback
         )?;
         Ok(())

@@ -3669,7 +3669,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "litepet"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3684,6 +3684,7 @@ dependencies = [
  "image",
  "keyring",
  "litepet-core",
+ "litepet-desktop",
  "litepet-scenery",
  "miniz_oxide 0.8.9",
  "ort",
@@ -3708,7 +3709,7 @@ dependencies = [
 
 [[package]]
 name = "litepet-core"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3718,12 +3719,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "litepet-desktop"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "image",
+ "pollster 0.4.0",
+ "raw-window-handle",
+ "serde",
+ "wgpu",
+]
+
+[[package]]
 name = "litepet-scenery"
 version = "0.4.0"
 dependencies = [
  "chrono",
  "gpui-pre",
  "image",
+ "litepet-desktop",
  "serde_json",
 ]
 

@@ -9,6 +9,7 @@
   const plains = new Set(['default', 'pink', 'paper']);
   const rails = new Set(['sea-train', 'sea-train-night', 'star-train']);
   const photos = new Set([
+    'system',
     'terminal',
     'winter',
     'frost',

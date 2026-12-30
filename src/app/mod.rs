@@ -320,6 +320,18 @@ impl App {
                 self.flush()?;
             }
         }
+        if self.vault.prefs.wallpaper.running() && self.wallpaper.widgets.due(time) {
+            let soul = &self.pet.soul;
+            let widgets = &self.vault.prefs.wallpaper.widgets;
+            let values = self.wallpaper.widgets.values(
+                widgets,
+                time,
+                &soul.persona.name,
+                &soul.vitals,
+                soul.senses.label(time),
+            );
+            self.wallpaper.widget_values(values);
+        }
         if self.wallpaper.update(
             &self.vault.home,
             &self.vault.prefs.wallpaper,

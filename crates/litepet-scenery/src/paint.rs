@@ -1,6 +1,6 @@
 //! Screen projection for immediate-mode GPUI drawing. Paths, sprites, shadows,
 //! labels and mouse input all use the same affine map, even in a scrolled card.
-use gpui::{Bounds, BoxShadow, Corners, PaintQuad, Pixels, Point, RenderImage, Window, point, px};
+use gpui::{Bounds, BoxShadow, Corners, Pixels, Point, RenderImage, point, px};
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -45,12 +45,12 @@ impl Projection {
 }
 
 pub(crate) struct Painter<'a> {
-    pub(crate) inner: &'a mut Window,
+    pub(crate) inner: crate::canvas::Canvas<'a>,
     map: Projection,
 }
 
 impl<'a> Painter<'a> {
-    pub fn new(inner: &'a mut Window, map: Projection) -> Self {
+    pub fn new(inner: crate::canvas::Canvas<'a>, map: Projection) -> Self {
         Self { inner, map }
     }
     pub fn at(&self, x: f32, y: f32) -> Point<Pixels> {
@@ -63,7 +63,8 @@ impl<'a> Painter<'a> {
         self.zoom() * self.inner.scale_factor()
     }
 
-    pub fn paint_quad(&mut self, mut quad: PaintQuad) {
+    pub fn paint_quad(&mut self, mut item: crate::canvas::Quad) {
+        let quad = &mut item.0;
         let z = self.zoom();
         quad.bounds = self.map.project(quad.bounds);
         if !quad.bounds.intersects(&self.map.bounds) {
@@ -71,7 +72,7 @@ impl<'a> Painter<'a> {
         }
         quad.corner_radii = quad.corner_radii.map(|v| *v * z);
         quad.border_widths = quad.border_widths.map(|v| *v * z);
-        self.inner.paint_quad(quad);
+        self.inner.paint_quad(item);
     }
 
     pub fn paint_drop_shadows(
@@ -98,9 +99,7 @@ impl<'a> Painter<'a> {
     pub fn draw_image(&mut self, clip: Bounds<Pixels>, at: Bounds<Pixels>, image: Arc<RenderImage>) {
         let clip = self.map.project(clip);
         if clip.intersects(&self.map.bounds) {
-            let _ = self
-                .inner
-                .paint_image(clip, self.map.project(at), Corners::default(), image, 0, false);
+            self.inner.image(clip, self.map.project(at), image);
         }
     }
 }

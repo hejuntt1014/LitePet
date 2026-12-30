@@ -51,14 +51,20 @@ impl Motion {
         self.prev = None;
         self.cache.clear()
     }
-    fn hide(&mut self, desktop: &mut Desktop, interactive: bool) {
+    fn hide(&mut self, desktop: &mut Desktop, interactive: bool, animating: bool) {
         self.hover.dismiss();
         desktop.main.hide();
         desktop.tip.hide();
         for member in self.friends.values_mut() {
             member.layer.hide();
         }
-        desktop.rate(if interactive { 48 } else { 180 });
+        desktop.rate(if animating {
+            16
+        } else if interactive {
+            48
+        } else {
+            180
+        });
     }
     fn bubble(&mut self, desktop: &mut Desktop, point: (i32, i32), top: i32, now: Instant) -> Result<()> {
         if self.tip.as_ref().is_some_and(|tip| tip.until <= now) {
@@ -189,7 +195,8 @@ impl App {
     pub(super) fn animate(&mut self, t: Instant, dt: f32) -> Result<()> {
         let interactive = self.vault.prefs.wallpaper.interactive && self.wallpaper.accepts_pointer();
         if !self.vault.prefs.show || self.sensors.quiet || self.desktop.power.paused() {
-            self.motion.hide(&mut self.desktop, interactive);
+            self.motion
+                .hide(&mut self.desktop, interactive, self.wallpaper.native_animating());
             return Ok(());
         }
         let dpi = native::dpi(self.desktop.main.hwnd);
@@ -236,11 +243,15 @@ impl App {
             || m.drag.is_some();
         let place = m.ground.tick(t, prefs, book, width, height, busy);
         if place.hidden || self.sensors.quiet {
-            m.hide(&mut self.desktop, interactive);
+            m.hide(&mut self.desktop, interactive, self.wallpaper.native_animating());
             return Ok(());
         }
         let moving = place.moving || busy || m.ground.busy() || !m.friends.is_empty();
-        self.desktop.rate(if moving { 16 } else { 48 });
+        self.desktop.rate(if moving || self.wallpaper.native_animating() {
+            16
+        } else {
+            48
+        });
         let pose = if !routine.pose.is_empty() {
             Some(routine.pose.as_str())
         } else {

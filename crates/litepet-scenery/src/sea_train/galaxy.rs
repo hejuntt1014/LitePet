@@ -7,8 +7,9 @@
 
 use std::f32::consts::{PI, TAU};
 
+use crate::canvas::{fill, linear_gradient};
 use crate::paint::Painter;
-use gpui::{App, fill, linear_color_stop, linear_gradient, px};
+use gpui::{linear_color_stop, px};
 
 use super::{
     METRE, Place, Point, RAINBOW, Sim,
@@ -147,7 +148,7 @@ fn along(points: &[Point], u: f32) -> Point {
 }
 
 impl Sim {
-    pub(super) fn paint_galaxy(&self, place: &Place, window: &mut Painter, cx: &mut App) {
+    pub(super) fn paint_galaxy(&self, place: &Place, window: &mut Painter) {
         let Some(set) = &self.set else {
             self.paint_haze(place, window);
             return;
@@ -156,7 +157,7 @@ impl Sim {
         self.paint_aurora(place, window);
         self.paint_great_moon(place, set, window);
         self.paint_far_line(place, window);
-        self.paint_figure(place, window, cx);
+        self.paint_figure(place, window);
         self.paint_travellers(place, set, window);
         self.paint_cloud_sea(place, set, window);
         self.paint_isles(place, set, false, window);
@@ -171,7 +172,7 @@ impl Sim {
         self.paint_fog(place, window);
         self.paint_rails(place, set, window);
         self.paint_car(place, set, window);
-        self.paint_stations(place, set, window, cx);
+        self.paint_stations(place, set, window);
         self.paint_girl(place, set, window);
         self.paint_bank(
             bank,
@@ -427,7 +428,7 @@ impl Sim {
         (left + x * 208. * f, top + float + y * 158. * f)
     }
 
-    fn paint_figure(&self, place: &Place, window: &mut Painter, cx: &mut App) {
+    fn paint_figure(&self, place: &Place, window: &mut Painter) {
         let (figure, from, lit) = self.figure();
         let rising = self.heavens.rise < RISING;
         let up = lit - usize::from(rising && lit > 0);
@@ -514,7 +515,6 @@ impl Sim {
                 11.,
                 rgba(GOLD, 0.95 * shown),
                 window,
-                cx,
             );
         }
     }

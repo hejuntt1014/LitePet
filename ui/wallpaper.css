@@ -99,6 +99,7 @@ html:is([data-theme='default'], [data-theme='pink'], [data-theme='paper']) {
 .lp-wallpaper-layer[data-dark='true'] {
   --shade: #080f302b;
 }
+.lp-wallpaper-layer[data-theme='system']::after {display:none}
 /* Leave the artwork clear beyond the desktop's icon column. */
 .lp-wallpaper-layer::after {
   content: '';

@@ -2,6 +2,40 @@
 // file paths or network capability, including in the preview iframe.
 (() => {
   'use strict';
+  const cards = new Map();
+  let layout = [];
+  function widgets(data) {
+    const names = ['weather','clock','calendar','focus','system','music','note','pet'];
+    const prefs = data.widgets?.items || [];
+    layout = data.placements || [];
+    const ratio = window.devicePixelRatio || 1;
+    const left = (work?.x || 0)/ratio, top = (work?.y || 0)/ratio;
+    for (const [i,node] of cards) {
+      if (!prefs[i]?.show) { node.remove(); cards.delete(i); }
+    }
+    for (const [i,[x,y,w,h]] of layout) {
+      const key = names[i], slot = prefs[i], values = data.lines?.[key];
+      if (!i || !values || !slot) continue;
+      let node = cards.get(i);
+      if (!node) {
+        node = document.createElement('aside');
+        node.className = 'lp-info-widget ' + key;
+        node.append(document.createElement('b'),document.createElement('div'));
+        cards.set(i,node);
+        document.body.append(node);
+      }
+      node.firstChild.textContent = i === 6 ? '' : values.headline;
+      node.lastChild.textContent = values.detail;
+      Object.assign(node.style,{left:left+x+'px',top:top+y+'px',opacity:slot.opacity/100,transform:'scale('+h/64+')'});
+    }
+    const current = prefs[0];
+    if (badge) {
+      badge.style.transformOrigin='top left';
+      badge.style.transform='scale('+((current?.scale||100)/100)+')';
+      badge.style.opacity=String((current?.opacity||100)/100);
+      badge.dataset.custom = current?.position ? 'yes':'';
+    }
+  }
   let badge,
     work,
     slot,
@@ -18,6 +52,14 @@
     const margin = Math.min(22, (right - left) * 0.03);
     const first = top + Math.min(18, (bottom - top) * 0.04);
     const size = badge.getBoundingClientRect();
+    const manual = badge.dataset.custom && layout.find(([i])=>i===0);
+    if (manual) {
+      const [, [x,y]] = manual;
+      badge.style.left=left+x+'px';
+      badge.style.top=top+y+'px';
+      slot={x:left+x,y:top+y,w:size.width,h:size.height};
+      return;
+    }
     const w = size.width,
       h = size.height;
     // Reserve the hanging ornaments on the train scenes, even without groups.
@@ -47,7 +89,7 @@
       }
     }
     const { x, y } = next || { x: Math.max(left, right - w - margin), y: first };
-    badge.style.right = Math.max(0, innerWidth - x - w) + 'px';
+    badge.style.left = x + 'px';
     badge.style.top = y + 'px';
     slot = { x: x - 6, y: y - 6, w: w + 12, h: h + 12 };
   }
@@ -82,8 +124,9 @@
       badge.querySelector('small').textContent = [forecast.stale ? '缓存' : '', at, 'Open-Meteo']
         .filter(Boolean)
         .join(' · ');
-      fit();
     }
+    widgets(data);
+    fit();
     if (data?.weather && window.LiteBoard)
       window.LiteBoard.receive([
         {

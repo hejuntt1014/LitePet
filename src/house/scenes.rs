@@ -5,6 +5,7 @@ mod brush;
 mod decor;
 mod details;
 mod glass;
+pub(crate) mod gpu;
 mod motes;
 mod shapes;
 mod shoal;
@@ -316,13 +317,14 @@ impl Scene {
             let shaded = self.theme.is_drawing() && plate.is_some_and(|p| !p.full);
             self.theme
                 .paint(window, bounds, plate.and_then(|p| p.image.as_ref()), self.preview);
-            self.air.paint(window, bounds);
+            let mut canvas = litepet_scenery::canvas::Canvas::Ui(window, cx);
+            self.air.paint(&mut canvas, bounds);
             if self.playback.effects || self.air.enabled || self.theme == Theme::Abyss {
                 self.motes
-                    .paint(self.theme, self.air, self.playback, bounds, dt, window, cx);
+                    .paint(self.theme, self.air, self.playback, bounds, dt, &mut canvas);
             }
             if self.preview && !shaded {
-                art::edge_shade(window, bounds, self.theme);
+                art::edge_shade(&mut canvas, bounds, self.theme);
             }
         });
         if !self.playback.effects {

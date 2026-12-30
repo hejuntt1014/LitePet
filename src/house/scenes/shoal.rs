@@ -1,12 +1,13 @@
 //! The two schools in Lite's deep-sea ambience. Keep the simulation in
 //! virtual scene coordinates so a thumbnail and a full window move alike.
 use super::{
-    Bounds, Window,
+    Bounds,
     art::geometry,
     brush::{disc, shape, stroke},
     weather::noise,
 };
 use gpui::hsla;
+use litepet_scenery::canvas::Canvas as Window;
 use std::f32::consts::TAU;
 
 type Point = (f32, f32);

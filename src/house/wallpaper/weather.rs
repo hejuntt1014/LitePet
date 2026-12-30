@@ -189,7 +189,7 @@ impl House {
         }
     }
 
-    fn wp_weather_change(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Value)) {
+    pub(super) fn wp_weather_change(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Value)) {
         self.wp_edit(false, cx, |o| change(&mut o["weather"], edit));
     }
 

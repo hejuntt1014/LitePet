@@ -14,7 +14,7 @@ impl App {
     pub(super) fn desk_request(&mut self, request: crate::wallpaper::Request) -> Result<()> {
         use crate::wallpaper::Request;
         let mut opts = self.vault.prefs.wallpaper.clone();
-        if !opts.enabled || !opts.organizer {
+        if !opts.running() || !opts.organizer {
             return Ok(());
         }
         match request {
@@ -59,7 +59,7 @@ impl App {
     }
     pub(super) fn update_weather(&mut self, now: Instant, force: bool) {
         let settings = &self.vault.prefs.wallpaper;
-        let active = settings.enabled && !self.desktop.power.paused();
+        let active = settings.running() && !self.desktop.power.paused();
         if !self.weather.tick(&settings.weather, active, now) && !force {
             return;
         }
@@ -90,8 +90,11 @@ impl App {
             return Err(err);
         }
         let prefs = &self.vault.prefs.wallpaper;
+        if previous.compatibility != prefs.compatibility {
+            self.wallpaper.retry_native();
+        }
         let sync = previous.sync_weather != prefs.sync_weather;
-        if previous.groups != prefs.groups {
+        if previous.groups != prefs.groups || previous.widgets != prefs.widgets {
             // Do not reload the main window's artwork for a group adjustment.
             self.wallpaper
                 .set_conditions(prefs, &self.weather.status(&prefs.weather));
@@ -102,7 +105,7 @@ impl App {
                 || !previous.weather.uses_forecast()
                 || previous.weather.locate_by_ip() != prefs.weather.locate_by_ip())
             && !prefs.enabled;
-        if self.vault.prefs.wallpaper.enabled {
+        if self.vault.prefs.wallpaper.running() {
             self.wallpaper.refresh();
         } else {
             self.wallpaper.stop();

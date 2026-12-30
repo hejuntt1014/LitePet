@@ -40,7 +40,7 @@ impl Theme {
         }
     }
 
-    fn images(self) -> (&'static [u8], Option<&'static [u8]>) {
+    pub(super) fn images(self) -> (&'static [u8], Option<&'static [u8]>) {
         macro_rules! scene {
             ($name:literal) => {
                 (
@@ -95,7 +95,7 @@ impl Theme {
         Self::decode_jpeg(bytes)
     }
 
-    fn decode_jpeg(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    pub(super) fn decode_jpeg(bytes: &[u8]) -> Option<Arc<RenderImage>> {
         let mut pixels = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
             .ok()?
             .into_rgba8();
@@ -247,7 +247,8 @@ fn cover(bounds: Bounds, iw: f32, ih: f32, anchor: (f32, f32)) -> Bounds {
     rect(x + (w - dw) * anchor.0, y + (h - dh) * anchor.1, dw, dh)
 }
 
-pub(super) fn edge_shade(window: &mut Window, bounds: Bounds, theme: Theme) {
+pub(super) fn edge_shade(window: &mut litepet_scenery::canvas::Canvas, bounds: Bounds, theme: Theme) {
+    use super::gpu::wash;
     let (x, y, w, h) = geometry(bounds);
     let (color, alpha) = match theme {
         Winter | Frost | Terminal | Xiaoke | Abyss => (0x080f30, 0.17),

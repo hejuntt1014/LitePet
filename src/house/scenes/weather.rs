@@ -1,12 +1,14 @@
 //! Normalized desktop forecast. Lighting follows the local day without
 //! maintaining a separate clock, network request or weather cache.
 use super::{
-    Bounds, Theme, Value, Window,
+    Bounds, Theme, Value,
     art::geometry,
     brush::{glow, rect, stroke, strokes},
-    tint, wash,
+    gpu::wash,
+    tint,
 };
 use chrono::{Datelike, Local, Timelike};
+use litepet_scenery::canvas::Canvas as Window;
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

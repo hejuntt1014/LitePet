@@ -17,7 +17,7 @@ mod household;
 mod liquid;
 #[cfg(debug_assertions)]
 mod probe;
-mod scenes;
+pub(crate) mod scenes;
 mod settings;
 mod shell;
 mod studio;

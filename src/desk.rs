@@ -3,7 +3,7 @@
 mod actions;
 mod create;
 mod files;
-mod layout;
+pub(crate) mod layout;
 mod locations;
 mod portable;
 mod shell;

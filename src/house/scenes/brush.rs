@@ -1,7 +1,9 @@
 //! Small drawing helpers the hand-built live themes share: discs, soft
 //! glows, strokes and filled outlines from point lists.
 
-use gpui::{Background, BoxShadow, Corners, Hsla, PathBuilder, Pixels, Window, fill, point, px, size};
+use gpui::{BoxShadow, Corners, Hsla, PathBuilder, Pixels, point, px, size};
+use litepet_scenery::canvas::Canvas as Window;
+use litepet_scenery::canvas::{Ink as Background, fill};
 
 pub(super) type Bounds = gpui::Bounds<Pixels>;
 

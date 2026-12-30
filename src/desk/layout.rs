@@ -24,7 +24,7 @@ fn valid(id: &str) -> bool {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Group {
+pub(crate) struct Group {
     pub id: u64,
     pub name: String,
     pub x: f64,
@@ -44,7 +44,7 @@ pub(super) struct Group {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Layout {
+pub(crate) struct Layout {
     pub boxes: Vec<Group>,
     pub loose: BTreeMap<String, [u32; 2]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
