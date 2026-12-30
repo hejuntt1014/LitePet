@@ -379,7 +379,7 @@ impl Desk {
         let paths: Vec<_> = entries.into_iter().map(|e| e.path).collect();
         let mut result = Vec::new();
         match c.op.as_str() {
-            "menu" => match shell::menu(owner, &paths)? {
+            "menu" => match shell::menu(owner, &paths, || self.selection(&c.paths).map(drop))? {
                 MenuAction::Rename if !system && paths.len() == 1 => {
                     self.item(&c.paths[0])?.verify()?;
                     result.push(json!({"rename":c.paths[0]}))

@@ -109,11 +109,13 @@ pub(in crate::desk) fn transfer(
     Ok(names)
 }
 
+// The containing folder performs the transfer. A plain file also hands out a
+// handler of its own, but its RecycleItem returns E_NOTIMPL.
 fn recycle_source(source: &IShellItem) -> Result<shell::ITransferSource> {
     unsafe {
         source
-            .BindToHandler(None, &shell::BHID_Transfer)
-            .or_else(|_| source.GetParent()?.BindToHandler(None, &shell::BHID_Transfer))
+            .GetParent()
+            .and_then(|folder| folder.BindToHandler(None, &shell::BHID_Transfer))
             .context("此位置不支持移到回收站")
     }
 }
@@ -172,12 +174,16 @@ pub(in crate::desk) fn recycle(owner: HWND, paths: &[PathBuf]) -> Result<()> {
     if approved != IDYES {
         return Ok(());
     }
+    send_to_bin(&entries)
+}
+
+fn send_to_bin(entries: &[Entry]) -> Result<()> {
     let bin: IShellItem = unsafe {
         shell::SHGetKnownFolderItem(&shell::FOLDERID_RecycleBinFolder, shell::KF_FLAG_DEFAULT, None)
     }
     .context("无法打开回收站")?;
     let mut jobs = Vec::with_capacity(entries.len());
-    for entry in &entries {
+    for entry in entries {
         let pin = entry.root.as_ref().context("无法验证项目所在的文件夹")?.pin()?;
         entry.verify()?;
         let source = item(&entry.path)?;
@@ -267,6 +273,20 @@ mod tests {
             let _binding = recycle_source(&source).unwrap();
             assert!(path.exists());
         }
+    }
+
+    #[test]
+    #[ignore = "leaves two items in the recycle bin"]
+    fn files_and_folders_reach_the_recycle_bin() {
+        let _sta = Apartment::enter().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("LitePet 回收测试.txt");
+        let folder = dir.path().join("LitePet 回收测试");
+        fs::write(&file, b"demo").unwrap();
+        fs::create_dir(&folder).unwrap();
+        let entries = [recyclable(&file).unwrap(), recyclable(&folder).unwrap()];
+        send_to_bin(&entries).unwrap();
+        assert!(!file.exists() && !folder.exists());
     }
 
     #[test]

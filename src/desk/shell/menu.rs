@@ -1,9 +1,12 @@
-//! Use native popup tracking with a small, closed command set. Do not
-//! delegate arbitrary extension verbs, "empty bin", or Shift+Delete to
-//! InvokeCommand. All selections return to the owner for an identity recheck.
+//! Files and folders show the full Windows menu, so archivers and other
+//! installed tools work as they do in Explorer. Delete, rename and the clipboard
+//! verbs still return to the desktop, which owns their checks. System icons keep
+//! a small closed menu: "empty bin" and similar verbs are never forwarded.
 use super::*;
+use std::cell::RefCell;
+use windows::Win32::Foundation::{LPARAM, LRESULT, POINT as Point, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::HMENU as ShellMenu;
-use windows_core::PSTR;
+use windows_core::{Interface, PCSTR, PSTR};
 use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::*};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -63,6 +66,20 @@ impl Host {
         ensure!(!host.is_null(), "无法打开文件菜单");
         Ok(Self(host))
     }
+
+    fn track(&self, popup: &Popup, point: POINT) -> usize {
+        unsafe {
+            SetForegroundWindow(self.0);
+            TrackPopupMenuEx(
+                popup.0,
+                TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+                point.x,
+                point.y,
+                self.0,
+                null(),
+            ) as usize
+        }
+    }
 }
 impl Drop for Host {
     fn drop(&mut self) {
@@ -79,6 +96,106 @@ const RENAME: usize = 4;
 const RECYCLE: usize = 5;
 const PROPERTIES: usize = 6;
 const PASTE: usize = 7;
+
+thread_local! {
+    static OPENED: RefCell<Option<shell::IContextMenu>> = const { RefCell::new(None) };
+}
+
+// "Open with", "Send to" and owner-drawn items are filled in only when their
+// menu asks for them, so those messages have to reach the shell.
+unsafe extern "system" fn relay(host: HWND, message: u32, w: usize, l: isize) -> isize {
+    if matches!(
+        message,
+        WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR
+    ) && let Some(menu) = OPENED.with_borrow(Clone::clone)
+    {
+        if let Ok(menu) = menu.cast::<shell::IContextMenu3>() {
+            let mut result = LRESULT(0);
+            if unsafe { menu.HandleMenuMsg2(message, WPARAM(w), LPARAM(l), Some(&mut result)) }.is_ok() {
+                return result.0;
+            }
+        } else if let Ok(menu) = menu.cast::<shell::IContextMenu2>()
+            && message != WM_MENUCHAR
+            && unsafe { menu.HandleMenuMsg(message, WPARAM(w), LPARAM(l)) }.is_ok()
+        {
+            return 0;
+        }
+    }
+    unsafe { DefWindowProcW(host, message, w, l) }
+}
+
+/// The menu Explorer would show for the same files, with its handlers loaded.
+struct Full {
+    context: shell::IContextMenu,
+    popup: Popup,
+}
+impl Full {
+    fn load(paths: &[PathBuf], flags: u32) -> Result<Self> {
+        let selection = items(paths)?;
+        let context: shell::IContextMenu =
+            unsafe { selection.BindToHandler(None, &shell::BHID_SFUIObject) }?;
+        let popup = Popup::new()?;
+        unsafe {
+            context
+                .QueryContextMenu(ShellMenu(popup.0), 0, 1, 0x7fff, shell::CMF_CANRENAME | flags)
+                .ok()?;
+        }
+        ensure!(
+            unsafe { GetMenuItemCount(popup.0) } > 0,
+            "没有可用的文件菜单"
+        );
+        Ok(Self { context, popup })
+    }
+
+    fn verb(&self, id: usize) -> Option<String> {
+        let mut command = [0u16; 96];
+        unsafe {
+            self.context.GetCommandString(
+                id.checked_sub(1)?,
+                shell::GCS_VERBW,
+                None,
+                PSTR(command.as_mut_ptr().cast()),
+                command.len() as u32,
+            )
+        }
+        .ok()?;
+        let end = command.iter().position(|v| *v == 0).unwrap_or(command.len());
+        Some(String::from_utf16_lossy(&command[..end]).to_ascii_lowercase())
+    }
+
+    fn track(&self, host: &Host, point: POINT) -> usize {
+        OPENED.set(Some(self.context.clone()));
+        unsafe { SetWindowLongPtrW(host.0, GWLP_WNDPROC, relay as *const () as isize) };
+        let selected = host.track(&self.popup, point);
+        OPENED.set(None);
+        selected
+    }
+
+    fn invoke(&self, owner: HWND, id: usize, paths: &[PathBuf], point: POINT) -> Result<()> {
+        let folder = paths[0].parent().context("无法确定文件的目录")?;
+        let (folder, narrow) = (wide(folder), id - 1);
+        let info = shell::CMINVOKECOMMANDINFOEX {
+            cbSize: size_of::<shell::CMINVOKECOMMANDINFOEX>() as u32,
+            fMask: SEE_MASK_UNICODE | shell::CMIC_MASK_PTINVOKE,
+            hwnd: Window(owner.cast()),
+            // MAKEINTRESOURCE: a menu offset in place of a string.
+            lpVerb: PCSTR(narrow as *const u8),
+            lpVerbW: PCWSTR(narrow as *const u16),
+            lpDirectoryW: PCWSTR(folder.as_ptr()),
+            nShow: SW_SHOWNORMAL,
+            ptInvoke: Point {
+                x: point.x,
+                y: point.y,
+            },
+            ..Default::default()
+        };
+        match unsafe { self.context.InvokeCommand((&raw const info).cast()) } {
+            // HRESULT_FROM_WIN32(ERROR_CANCELLED)
+            Err(e) if e.code().0 as u32 != 0x8007_04c7 => Err(e).context("这个菜单命令没有执行成功"),
+            _ => Ok(()),
+        }
+    }
+}
 
 fn known(verb: &str) -> Option<usize> {
     match verb {
@@ -178,11 +295,36 @@ fn choices(paths: &[PathBuf], localized: &[(usize, String)]) -> Result<Popup> {
     Ok(native)
 }
 
-pub(in crate::desk) fn menu(_owner: HWND, paths: &[PathBuf]) -> Result<MenuAction> {
+/// `verify` runs after the choice: files can change while the menu is open.
+pub(in crate::desk) fn menu(
+    owner: HWND,
+    paths: &[PathBuf],
+    verify: impl FnOnce() -> Result<()>,
+) -> Result<MenuAction> {
     selection(paths, true)?;
     let _sta = Apartment::enter()?;
     let mut point = POINT::default();
     ensure!(unsafe { GetCursorPos(&mut point) } != 0, "无法读取菜单位置");
+    let shift = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x10) } < 0;
+    let flags = if shift { shell::CMF_EXTENDEDVERBS } else { 0 };
+    if !paths.iter().any(|p| namespace(p))
+        && let Ok(full) = Full::load(paths, flags)
+    {
+        let id = full.track(&Host::new()?, point);
+        if id == 0 {
+            return Ok(MenuAction::None);
+        }
+        let verb = full.verb(id).unwrap_or_default();
+        if verb == "delete" {
+            return Ok(MenuAction::Delete);
+        }
+        if let Some(own) = known(&verb) {
+            return Ok(selected_action(own, paths));
+        }
+        verify()?;
+        full.invoke(owner, id, paths, point)?;
+        return Ok(MenuAction::None);
+    }
     let selected = {
         let localized = if paths.len() == 1 {
             labels(paths).unwrap_or_default()
@@ -190,18 +332,7 @@ pub(in crate::desk) fn menu(_owner: HWND, paths: &[PathBuf]) -> Result<MenuActio
             Vec::new()
         };
         let popup = choices(paths, &localized)?;
-        let host = Host::new()?;
-        unsafe {
-            SetForegroundWindow(host.0);
-            TrackPopupMenuEx(
-                popup.0,
-                TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-                point.x,
-                point.y,
-                host.0,
-                null(),
-            ) as usize
-        }
+        Host::new()?.track(&popup, point)
     };
     Ok(selected_action(selected, paths))
 }
@@ -245,6 +376,45 @@ mod tests {
         for id in [CUT, COPY, PASTE, RENAME, RECYCLE, usize::MAX] {
             assert_eq!(selected_action(id, &virtual_item), MenuAction::None);
         }
+    }
+
+    #[test]
+    fn the_full_menu_runs_shell_commands_and_reports_our_own_verbs() {
+        let _sta = Apartment::enter().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("菜单.txt");
+        std::fs::write(&file, b"fixture").unwrap();
+        let paths = [file];
+        let full = Full::load(&paths, 0).unwrap();
+        let count = unsafe { GetMenuItemCount(full.popup.0) };
+        let find = |verb: &str| {
+            (0..count)
+                .map(|i| unsafe { GetMenuItemID(full.popup.0, i) } as usize)
+                .find(|&id| (1..=0x7fff).contains(&id) && full.verb(id).as_deref() == Some(verb))
+        };
+        for verb in ["copy", "delete", "rename", "properties"] {
+            assert!(find(verb).is_some(), "{verb}");
+        }
+        // "Open with" and "Send to" stay empty until the relay passes the request on.
+        OPENED.set(Some(full.context.clone()));
+        let filled = (0..count).any(|i| unsafe {
+            let sub = GetSubMenu(full.popup.0, i);
+            if sub.is_null() {
+                return false;
+            }
+            let before = GetMenuItemCount(sub);
+            relay(null_mut(), WM_INITMENUPOPUP, sub as usize, i as isize);
+            GetMenuItemCount(sub) > before
+        });
+        OPENED.set(None);
+        assert!(filled);
+        let link = find("link").unwrap();
+        full.invoke(null_mut(), link, &paths, POINT::default()).unwrap();
+        assert!(
+            std::fs::read_dir(root.path())
+                .unwrap()
+                .any(|e| e.unwrap().path().extension().is_some_and(|x| x == "lnk"))
+        );
     }
 
     #[test]

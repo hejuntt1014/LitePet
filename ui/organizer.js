@@ -952,6 +952,10 @@
         panels.remove(node);
       }
     }
+    function refresh() {
+      ask('list');
+      toast('桌面已刷新');
+    }
     function dismiss() {
       closeMenus(0);
     }
@@ -1229,7 +1233,7 @@
       showMenu(pos, [
         ['新建', 'add', create, '>'],
         ['粘贴', 'paste', () => paste(at), 'Ctrl+V'],
-        ['刷新', 'refresh', () => ask('list'), 'F5'],
+        ['刷新', 'refresh', refresh, 'F5'],
         ['搜索桌面', 'search', () => search(), 'Ctrl+F'],
         null,
         ...(b
@@ -1788,7 +1792,7 @@
         return;
       }
       if (editing || drag || nativeDrag) return;
-      if (k === 'F5') return run(() => ask('list'));
+      if (k === 'F5') return run(refresh);
       if (k === 'F3') return run(() => search());
       if ((k === 'Enter' || k === ' ') && e.target.closest('button')) return;
       const paths = chosen(),
